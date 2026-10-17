@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="vi" data-theme="ocean">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SQLab</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffe066%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff9a3c%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22b%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%232563eb%22/%3E%3Cstop offset=%221%22 stop-color=%22%230f2f66%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22url%28%23b%29%22/%3E%3Cellipse cx=%2230%22 cy=%2218%22 rx=%2215%22 ry=%226%22 fill=%22url%28%23a%29%22/%3E%3Cpath d=%22M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z%22 fill=%22%23ff4d6d%22 stroke=%22%23fff%22 stroke-width=%222.4%22/%3E%3Ccircle cx=%2246%22 cy=%2243.5%22 r=%222.8%22 fill=%22%23fff%22/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <svg class="logo" aria-hidden="true" viewBox="0 0 64 64">
+          <defs>
+            <linearGradient id="la" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffe066" />
+              <stop offset="1" stop-color="#ff9a3c" />
+            </linearGradient>
+            <linearGradient id="lb" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#2563eb" />
+              <stop offset="1" stop-color="#0f2f66" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="15" fill="url(#lb)" />
+          <ellipse cx="30" cy="18" rx="15" ry="6" fill="url(#la)" />
+          <path
+            d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28"
+            fill="none"
+            stroke="#fff"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+          <path
+            d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z"
+            fill="#ff4d6d"
+            stroke="#fff"
+            stroke-width="2.4"
+          />
+          <circle cx="46" cy="43.5" r="2.8" fill="#fff" />
+        </svg>
+        <h1>SQL<span>ab</span></h1>
+      </div>
+      <div class="proj">
+        <select id="projSel" aria-label="Chọn database"></select>
+        <button
+          id="pNew"
+          class="icon"
+          title="Tạo database mới"
+          data-ic="plus"
+        ></button>
+        <button
+          id="pRen"
+          class="icon"
+          title="Đổi tên database"
+          data-ic="edit"
+        ></button>
+        <button
+          id="pDel"
+          class="icon"
+          title="Xóa database này"
+          data-ic="trash"
+        ></button>
+        <span
+          id="engBadge"
+          class="badge lite"
+          title="Loại database của project đang mở"
+          >SQLite</span
+        >
+      </div>
+      <div
+        class="layouts"
+        id="layouts"
+        role="group"
+        aria-label="Bố cục màn hình"
+      >
+        <button
+          data-lay="std"
+          class="on"
+          title="Chuẩn: Script | Truy vấn, kết quả bên dưới"
+          data-ic="lay1"
+        ></button>
+        <button
+          data-lay="wide"
+          title="Tập trung: ẩn khung Script"
+          data-ic="lay2"
+        ></button>
+        <button
+          data-lay="split"
+          title="Kết quả | Bản đồ (chia đôi khung dưới)"
+          data-ic="lay3"
+        ></button>
+        <button
+          data-lay="codemap"
+          title="Code | Bản đồ (chia đôi khung trên)"
+          data-ic="lay4"
+        ></button>
+      </div>
+      <label
+        class="chk"
+        title="Mỗi lần chạy được bọc trong giao dịch, lỗi giữa chừng sẽ tự ROLLBACK"
+        ><input type="checkbox" id="atomic" checked /> Giao dịch an toàn</label
+      >
+      <span id="status" class="status">Đang khởi động...</span>
+      <div class="hright">
+        <button id="btnShare" class="hbtn" data-ic="share">Chia sẻ</button>
+        <button id="btnBackup" class="hbtn accent" data-ic="cloud">
+          Sao lưu
+        </button>
+        <button
+          id="btnTheme"
+          class="hbtn icon"
+          title="Màu chủ đề"
+          data-ic="palette"
+        ></button>
+        <button
+          id="btnKeys"
+          class="hbtn icon"
+          title="Phím tắt"
+          data-ic="kbd"
+        ></button>
+      </div>
+    </header>
+    <div class="main">
+      <aside id="side" class="pane">
+        <div class="shead">
+          <div class="seg" id="sTabs">
+            <button
+              data-s="tables"
+              class="on"
+              data-ic="table"
+              title="Cấu trúc database"
+            >
+              <span class="lb">Cấu trúc</span>
+            </button>
+            <button data-s="hist" data-ic="history" title="Lịch sử thao tác">
+              <span class="lb">Lịch sử</span>
+            </button>
+            <button data-s="ref" data-ic="bulb" title="Tham khảo nhanh">
+              <span class="lb">Học</span>
+            </button>
+          </div>
+          <button
+            id="sToggle"
+            class="icon"
+            data-ic="side"
+            title="Thu gọn / mở rộng (Ctrl+B)"
+          ></button>
+        </div>
+        <div id="sTables" class="sbody">
+          <div class="sfilter">
+            <input
+              id="tFilter"
+              placeholder="Lọc bảng, hàm..."
+              aria-label="Lọc"
+            /><button
+              id="btnRefresh"
+              class="icon"
+              title="Tải lại cấu trúc"
+              data-ic="refresh"
+            ></button>
+          </div>
+          <div id="treeBody" class="tbody"></div>
+        </div>
+        <div id="sHist" class="sbody" hidden>
+          <div class="sfilter">
+            <input
+              id="hFilter"
+              placeholder="Tìm trong lịch sử..."
+              aria-label="Tìm lịch sử"
+            /><button
+              id="hClear"
+              class="icon"
+              title="Xóa lịch sử database này"
+              data-ic="trash"
+            ></button>
+          </div>
+          <div id="histBody" class="tbody"></div>
+        </div>
+        <div id="sRef" class="sbody" hidden>
+          <div class="sfilter">
+            <input
+              id="rFilter"
+              placeholder="Tìm cú pháp..."
+              aria-label="Tìm cú pháp"
+            />
+          </div>
+          <div id="refBody" class="tbody"></div>
+        </div>
+      </aside>
+      <div class="work">
+        <div class="top2" id="top2">
+          <section id="leftPane" class="pane">
+            <div class="tabs" id="lTabs"></div>
+            <div id="pScript" class="panel">
+              <div class="tool">
+                <button id="runScript" class="primary" disabled data-ic="play">
+                  Chạy script</button
+                ><button id="fmtL" class="ghost" data-ic="format">
+                  Định dạng</button
+                ><span class="hint"
+                  >Ctrl+Enter chạy · Shift+Alt+F định dạng · Ctrl+S lưu
+                  .sql</span
+                >
+              </div>
+              <div id="edScript" class="edhost"></div>
+            </div>
+            <div id="pData" class="panel" hidden>
+              <div class="tool">
+                <b id="dName"></b><span id="dInfo" class="hint"></span
+                ><span class="sp"></span>
+                <button id="dMap" class="ghost sm" data-ic="map" hidden>
+                  Bản đồ
+                </button>
+                <button id="dInspect" class="ghost sm">Cấu trúc</button>
+                <button id="dReload" class="ghost sm">Tải lại</button>
+                <button id="dSelect" class="ghost sm">SELECT</button>
+                <button id="dDrop" class="ghost sm danger">Xóa bảng</button>
+              </div>
+              <div id="dGrid" class="grid"></div>
+            </div>
+          </section>
+          <div class="vres" id="vres" title="Kéo để đổi độ rộng"></div>
+          <section id="rightPane" class="pane">
+            <div class="tabs" id="rTabs"></div>
+            <div class="tool">
+              <button id="runQuery" class="primary" disabled data-ic="play">
+                Chạy truy vấn</button
+              ><button
+                id="explainQ"
+                class="ghost"
+                data-ic="explain"
+                title="Xem kế hoạch thực thi (EXPLAIN)"
+              >
+                Giải thích</button
+              ><button id="fmtR" class="ghost" data-ic="format">
+                Định dạng</button
+              ><span class="hint">Bôi đen để chạy riêng một đoạn</span>
+            </div>
+            <div id="edQuery" class="edhost"></div>
+          </section>
+          <div
+            class="vres"
+            id="vres2"
+            title="Kéo để đổi độ rộng bản đồ"
+            hidden
+          ></div>
+          <section id="mapSlotT" class="pane mapslot" hidden></section>
+        </div>
+        <div class="hres" id="hres" title="Kéo để đổi chiều cao"></div>
+        <section id="bottom" class="pane">
+          <div class="tabs" id="bTabs">
+            <button data-b="res" class="on">Kết quả</button>
+            <button data-b="map" id="tabMap" hidden>Bản đồ</button>
+            <button data-b="log">Thông báo</button>
+            <span class="sp"></span><span id="binfo" class="hint"></span>
+          </div>
+          <div class="bcols">
+            <div class="bleft">
+              <div id="bRes" class="panel">
+                <div id="resChips" class="chips" hidden></div>
+                <div id="resNote" class="note" hidden></div>
+                <div id="resGrid" class="grid"></div>
+              </div>
+              <div id="bMap" class="panel" hidden></div>
+              <div id="bLog" class="panel logp" hidden></div>
+            </div>
+            <div
+              class="vres"
+              id="vres3"
+              title="Kéo để đổi độ rộng bản đồ"
+              hidden
+            ></div>
+            <div id="mapSlotB" class="mapslot" hidden></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="modal" class="modal" hidden>
+      <div
+        class="mbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sao lưu và khôi phục"
+      >
+        <div class="mhead">
+          <h3>Sao lưu &amp; khôi phục</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <p class="hint">
+          Khôi phục luôn tạo một database <b>mới</b>, không ghi đè database đang
+          mở. Đổi máy: sao lưu ở máy cũ, khôi phục ở máy mới.
+        </p>
+        <div class="msec">
+          <h4>1. File JSON (nên dùng, mở được trên mọi máy)</h4>
+          <div class="row">
+            <button id="bkJson" class="primary">Tải JSON</button
+            ><button id="bkJsonIn">Nhập JSON</button>
+          </div>
+        </div>
+        <div class="msec">
+          <h4>2. Mã sao lưu (copy rồi dán sang máy khác)</h4>
+          <textarea
+            id="bkCode"
+            readonly
+            placeholder="Bấm 'Tạo mã' để nén dữ liệu thành một chuỗi ký tự"
+            rows="3"
+          ></textarea>
+          <div class="row">
+            <button id="bkGen">Tạo mã</button
+            ><button id="bkCopy">Copy mã</button
+            ><button id="bkLink">Copy liên kết</button
+            ><span id="bkInfo" class="hint"></span>
+          </div>
+          <textarea
+            id="bkPaste"
+            placeholder="Dán mã SQLAB1:... hoặc liên kết có #sqlab=... vào đây"
+            rows="3"
+          ></textarea>
+          <div class="row">
+            <button id="bkRestore" class="primary">Khôi phục từ mã</button>
+          </div>
+        </div>
+        <div class="msec">
+          <h4>3. File khác</h4>
+          <div class="row">
+            <button id="bkSqlite">Tải .sqlite</button
+            ><button id="bkSqliteIn">Mở .sqlite</button
+            ><button id="bkSqlIn">Mở file .sql (tab mới)</button>
+          </div>
+        </div>
+        <input
+          type="file"
+          id="fileJson"
+          accept=".json,application/json"
+          hidden
+        />
+        <input
+          type="file"
+          id="fileSqlite"
+          accept=".sqlite,.sqlite3,.db"
+          hidden
+        />
+        <input type="file" id="fileSql" accept=".sql,.txt" hidden />
+      </div>
+    </div>
+    <div id="shareModal" class="modal" hidden>
+      <div
+        class="mbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chia sẻ truy vấn"
+      >
+        <div class="mhead">
+          <h3>Chia sẻ code (như DB Fiddle)</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <p class="hint">
+          Gửi toàn bộ các tab Script và Truy vấn đang mở (không kèm dữ liệu).
+          Người nhận mở liên kết hoặc dán mã để có database trống cùng loại,
+          code đã nạp sẵn. Muốn gửi cả dữ liệu thì dùng <b>Sao lưu</b>.
+        </p>
+        <textarea id="shCode" readonly rows="3"></textarea>
+        <div class="row">
+          <button id="shCopyLink" class="primary">Copy liên kết</button
+          ><button id="shCopyCode">Copy mã</button
+          ><span id="shInfo" class="hint"></span>
+        </div>
+        <div class="msec">
+          <h4>Mở code người khác gửi</h4>
+          <textarea
+            id="shPaste"
+            rows="2"
+            placeholder="Dán mã SQLABQ1:... hoặc liên kết có #share=... vào đây"
+          ></textarea>
+          <div class="row"><button id="shOpen">Mở</button></div>
+        </div>
+      </div>
+    </div>
+    <div id="viewModal" class="modal" hidden>
+      <div
+        class="mbox wide"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Xem dữ liệu"
+      >
+        <div class="mhead">
+          <h3 id="vTitle">Giá trị</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <div id="vBody" class="vbody"></div>
+        <div class="row"><button id="vCopy" class="primary">Copy</button></div>
+      </div>
+    </div>
+    <div id="inspModal" class="modal" hidden>
+      <div
+        class="mbox wide"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Cấu trúc bảng"
+      >
+        <div class="mhead">
+          <h3 id="iTitle">Cấu trúc</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <div class="seg" id="iTabs">
+          <button data-i="cols" class="on">Cột</button
+          ><button data-i="idx">Chỉ mục</button
+          ><button data-i="con">Ràng buộc</button
+          ><button data-i="ddl">DDL</button>
+        </div>
+        <div id="iBody" class="vbody"></div>
+        <div class="row">
+          <button id="iData" class="primary">Xem dữ liệu</button
+          ><button id="iSel">SELECT *</button
+          ><button id="iCopy">Copy DDL</button>
+        </div>
+      </div>
+    </div>
+    <div id="keysModal" class="modal" hidden>
+      <div class="mbox" role="dialog" aria-modal="true" aria-label="Phím tắt">
+        <div class="mhead">
+          <h3>Phím tắt</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <table class="keys">
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td>
+            <td>Chạy (đoạn bôi đen hoặc cả tab)</td>
+          </tr>
+          <tr>
+            <td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd></td>
+            <td>Định dạng code</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td>
+            <td>Gợi ý thủ công</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>/</kbd></td>
+            <td>Bật/tắt chú thích dòng</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>D</kbd></td>
+            <td>Chọn từ đang trỏ, bấm tiếp để chọn lần xuất hiện kế</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td>
+            <td>Đổi tất cả chỗ giống phần bôi đen</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>S</kbd></td>
+            <td>Lưu tab hiện tại ra file .sql</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>B</kbd></td>
+            <td>Thu gọn / mở sidebar</td>
+          </tr>
+          <tr>
+            <td>Bấm đúp ô kết quả</td>
+            <td>Sửa (nếu sửa được) hoặc xem đầy đủ</td>
+          </tr>
+          <tr>
+            <td>Chuột phải bảng</td>
+            <td>Menu: dữ liệu, cấu trúc, SELECT, DDL...</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    <div id="newModal" class="modal" hidden>
+      <div
+        class="mbox small"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tạo database mới"
+      >
+        <div class="mhead"><h3>Tạo database mới</h3></div>
+        <label class="fld"
+          >Tên database<input id="npName" maxlength="60" autocomplete="off"
+        /></label>
+        <label class="fld"
+          >Ngôn ngữ / engine
+          <select id="npEngine">
+            <option value="sqlite">SQLite</option>
+            <option value="pg">PostgreSQL</option>
+            <option value="pgis">PostgreSQL + PostGIS</option>
+          </select></label
+        >
+        <p id="npNote" class="hint">Nhẹ, chạy ngay, không cần mạng.</p>
+        <div class="row">
+          <button id="npOk" class="primary">Tạo</button
+          ><button id="npCancel">Hủy</button>
+        </div>
+      </div>
+    </div>
+    <div id="busy" class="modal busy" hidden>
+      <div class="mbox small">
+        <div class="spin"></div>
+        <p id="busyText"></p>
+      </div>
+    </div>
+    <div id="themePop" class="themepop" hidden></div>
+    <div id="ctx" class="ctx" hidden></div>
+    <div id="toasts" aria-live="polite"></div>
+    <script src="sql-wasm.js"></script>
+    <script src="wasm-data.js"></script>
+    <script src="util.js"></script>
+    <script src="sql-lang.js"></script>
+    <script src="learn.js"></script>
+    <script src="gis-lint.js"></script>
+    <script src="exporters.js"></script>
+    <script src="editor.js"></script>
+    <script src="grid.js"></script>
+    <script src="map.js"></script>
+    <script src="db.js"></script>
+    <script src="pg-engine.js"></script>
+    <script src="app.js"></script>
+    <script src="ui-explorer.js"></script>
+    <script src="ui-extra.js"></script>
+    <script src="boot.js"></script>
+  </body>
+</html>

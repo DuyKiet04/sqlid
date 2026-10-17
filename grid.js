@@ -1,0 +1,116 @@
+'use strict';
+/* Bảng dữ liệu nâng cao: lọc, sắp xếp, phân trang, sửa trực tiếp (UPDATE), xem ô/bản ghi, xuất nhiều định dạng */
+function makeGrid(host, opts = {}) {
+  const S = { cols: [], rows: [], meta: {}, page: 0, size: 100, sort: -1, dir: 1, filter: '' };
+  let view = [], pend = new Map(), idxOf = new Map(), ftimer = 0;
+  host.classList.add('gridbox');
+  host.innerHTML = '<div class="gtool"><input class="gfilter" placeholder="Lọc nhanh..." aria-label="Lọc nhanh trong bảng"><span class="ginfo hint"></span><span class="sp"></span><span class="gedit" hidden><button class="gsave primary sm"></button><button class="gcancel ghost sm">Hủy sửa</button></span><div class="gexp"><button class="ghost sm gexpb">Xuất ▾</button><div class="gmenu" hidden></div></div></div><div class="gbody"></div>';
+  const body = $('.gbody', host), menu = $('.gmenu', host), inp = $('.gfilter', host), info = $('.ginfo', host);
+  const cmp = (a, b) => {
+    if (a === b) return 0; if (a === null) return 1; if (b === null) return -1;
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    return String(a).localeCompare(String(b), undefined, { numeric: true });
+  };
+  function build() {
+    const f = S.filter.toLowerCase();
+    let v = f ? S.rows.filter(r => r.some(c => c !== null && !(c instanceof Uint8Array) && String(c).toLowerCase().includes(f))) : S.rows;
+    if (S.sort >= 0) v = v.slice().sort((x, y) => S.dir * cmp(x[S.sort], y[S.sort]));
+    view = v;
+  }
+  const ed = () => S.meta.edit;
+  const editable = ci => { const e = ed(); if (!e || e.pkIdx.includes(ci) || !(S.cols[ci] in (e.types || {}))) return false; const t = (e.types && e.types[S.cols[ci]]) || ''; return !/geometry|geography|bytea|blob/i.test(t) && !(S.meta.geo || []).some(g => g.ci === ci); };
+  const cell = (v, ci, vi, dirty) => {
+    const cls = (dirty ? ' dirty' : '') + (editable(ci) ? ' ed' : '');
+    if (v === null) return `<td class="nl${cls}" data-ci="${ci}">NULL</td>`;
+    if (typeof v === 'number') return `<td class="num${cls}" data-ci="${ci}">${v}</td>`;
+    if (v instanceof Uint8Array) return `<td class="nl" data-ci="${ci}">[BLOB ${v.length} byte]</td>`;
+    const s = String(v); return `<td class="${cls.trim()}" data-ci="${ci}"${s.length > 40 ? ` title="${esc(s.slice(0, 300))}"` : ''}>${esc(s)}</td>`;
+  };
+  function paint() {
+    const n = view.length, pages = Math.max(1, Math.ceil(n / S.size));
+    if (S.page >= pages) S.page = pages - 1;
+    const from = S.page * S.size, slice = view.slice(from, from + S.size);
+    let h = '<div class="gwrap"><table><thead><tr><th class="rn">#</th>';
+    S.cols.forEach((c, i) => { h += `<th data-c="${i}" title="Bấm để sắp xếp">${esc(c)}${S.sort === i ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`; });
+    h += '</tr></thead><tbody>';
+    slice.forEach((r, ri) => {
+      const p = pend.get(r); h += `<tr data-vi="${from + ri}"><td class="rn" title="Bấm để xem cả bản ghi">${from + ri + 1}</td>`;
+      r.forEach((v, ci) => { const dv = p && p.has(ci); h += cell(dv ? p.get(ci) : v, ci, ri, dv); }); h += '</tr>';
+    });
+    h += '</tbody></table>' + (n ? '' : '<p class="empty">Không có dòng nào.</p>') + '</div>';
+    h += `<div class="pager"><button data-p="-1" ${S.page ? '' : 'disabled'}>‹</button><span>Trang ${S.page + 1}/${pages}</span><button data-p="1" ${S.page < pages - 1 ? '' : 'disabled'}>›</button><select aria-label="Số dòng mỗi trang">${[50, 100, 500, 1000].map(x => `<option ${x === S.size ? 'selected' : ''}>${x}</option>`).join('')}</select><span>dòng/trang</span></div>`;
+    body.innerHTML = h;
+    info.textContent = `${n}${S.filter ? ' / ' + S.rows.length : ''} dòng × ${S.cols.length} cột${ed() ? ' · bấm đúp ô để sửa' : ''}`;
+    const pn = [...pend.values()].reduce((a, m) => a + m.size, 0);
+    $('.gedit', host).hidden = !pn; $('.gsave', host).textContent = `Lưu ${pn} thay đổi`;
+  }
+  /* ----- xuất ----- */
+  const exportItems = () => {
+    const items = [['CSV (.csv)', 'csv'], ['JSON (.json)', 'json'], ['Excel (.xlsx)', 'xlsx'], ['Markdown (.md)', 'md'], ['Lệnh INSERT (.sql)', 'sql'], ['Sao chép (dán vào Excel)', 'tsv']];
+    if (S.meta.geo && S.meta.geo.length) items.push(['GeoJSON (.geojson)', 'geojson'], ['KML cho Google Earth (.kml)', 'kml']);
+    return items;
+  };
+  async function doExport(kind) {
+    const cols = S.cols, rows = view, name = (S.meta.name || 'ket-qua'), ri = r => idxOf.get(r);
+    if (!rows.length) return toast('Không có dữ liệu để xuất', 'bad');
+    switch (kind) {
+      case 'csv': return download(name + '.csv', toCSV(cols, rows), 'text/csv;charset=utf-8');
+      case 'json': return download(name + '.json', toJSONText(cols, rows), 'application/json');
+      case 'xlsx': return download(name + '.xlsx', toXlsx(cols, rows), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      case 'md': return download(name + '.md', toMarkdown(cols, rows), 'text/markdown');
+      case 'sql': return download(name + '.sql', toInsertSQL(S.meta.table || 'ten_bang', cols, rows), 'text/plain');
+      case 'tsv': return toast(await copyText(toTSV(cols, rows)) ? `Đã sao chép ${rows.length} dòng` : 'Không sao chép được', 'ok');
+      case 'geojson': return download(name + '.geojson', toGeoJSON(cols, rows, S.meta.geo, ri), 'application/geo+json');
+      case 'kml': return download(name + '.kml', toKML(cols, rows, S.meta.geo, ri, name), 'application/vnd.google-earth.kml+xml');
+    }
+  }
+  /* ----- sự kiện ----- */
+  inp.oninput = () => { clearTimeout(ftimer); ftimer = setTimeout(() => { S.filter = inp.value.trim(); S.page = 0; build(); paint(); }, 150); };
+  $('.gexpb', host).onclick = e => {
+    e.stopPropagation(); menu.innerHTML = exportItems().map(([t, k]) => `<button data-k="${k}">${t}</button>`).join(''); menu.hidden = !menu.hidden;
+    const close = () => { menu.hidden = true; document.removeEventListener('click', close); }; if (!menu.hidden) setTimeout(() => document.addEventListener('click', close), 0);
+  };
+  menu.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { menu.hidden = true; doExport(b.dataset.k); } };
+  $('.gcancel', host).onclick = () => { pend.clear(); paint(); };
+  $('.gsave', host).onclick = async () => {
+    const e = ed(); if (!e) return; const changes = [];
+    for (const [row, m] of pend) { const pk = {}; e.pkIdx.forEach(i => { pk[S.cols[i]] = row[i]; }); const set = {}; m.forEach((v, ci) => { set[S.cols[ci]] = v; }); changes.push({ pk, set }); }
+    try { await e.save(changes); pend.clear(); } catch (err) { toast('Không lưu được: ' + err.message, 'bad'); }
+  };
+  body.addEventListener('click', e => {
+    const th = e.target.closest('th[data-c]');
+    if (th) { const i = +th.dataset.c; S.dir = S.sort === i ? -S.dir : 1; S.sort = i; build(); paint(); return; }
+    const b = e.target.closest('button[data-p]'); if (b) { S.page += +b.dataset.p; paint(); return; }
+    const rn = e.target.closest('td.rn'); if (rn && opts.onRecord) { const r = view[+rn.parentNode.dataset.vi]; opts.onRecord(S.cols, pend.has(r) ? r : r); }
+  });
+  body.addEventListener('dblclick', e => {
+    const td = e.target.closest('td[data-ci]'); if (!td || td.querySelector('input')) return;
+    const r = view[+td.parentNode.dataset.vi], ci = +td.dataset.ci, p = pend.get(r), cur = p && p.has(ci) ? p.get(ci) : r[ci];
+    if (!editable(ci)) { if (opts.onView) opts.onView(cur, S.cols[ci]); return; }
+    const t = document.createElement('input'); t.className = 'cedit'; t.value = cur === null ? '' : String(cur); td.textContent = ''; td.appendChild(t); t.focus(); t.select();
+    let done = false;
+    const commit = ok => {
+      if (done) return; done = true;
+      if (ok) {
+        const txt = t.value, type = (ed().types && ed().types[S.cols[ci]]) || '';
+        let v = txt === 'NULL' ? null : (/int|numeric|real|float|double|decimal|serial|number/i.test(type) || typeof r[ci] === 'number') && txt.trim() !== '' && !isNaN(Number(txt)) ? Number(txt) : txt;
+        if (v !== r[ci]) { if (!pend.has(r)) pend.set(r, new Map()); pend.get(r).set(ci, v); }
+        else if (pend.has(r)) { pend.get(r).delete(ci); if (!pend.get(r).size) pend.delete(r); }
+      }
+      paint();
+    };
+    t.onkeydown = ev => { if (ev.key === 'Enter') commit(true); else if (ev.key === 'Escape') commit(false); };
+    t.onblur = () => commit(true);
+  });
+  body.addEventListener('change', e => { if (e.target.tagName === 'SELECT') { S.size = +e.target.value; S.page = 0; paint(); } });
+  return {
+    set(cols, rows, meta) {
+      S.cols = cols; S.rows = rows; S.meta = meta || {}; S.page = 0; S.sort = -1; S.filter = ''; inp.value = ''; pend = new Map();
+      idxOf = new Map(rows.map((r, i) => [r, i]));
+      if (S.meta.edit) S.meta.edit.pkIdx = S.meta.edit.pk.map(c => cols.indexOf(c));
+      if (S.meta.edit && S.meta.edit.pkIdx.some(i => i < 0)) S.meta.edit = null;
+      build(); paint();
+    },
+    pending: () => pend.size
+  };
+}
