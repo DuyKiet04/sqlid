@@ -4,7 +4,7 @@ function makeGrid(host, opts = {}) {
   const S = { cols: [], rows: [], meta: {}, page: 0, size: 100, sort: -1, dir: 1, filter: '' };
   let view = [], pend = new Map(), idxOf = new Map(), ftimer = 0;
   host.classList.add('gridbox');
-  host.innerHTML = '<div class="gtool"><input class="gfilter" placeholder="Lọc nhanh..." aria-label="Lọc nhanh trong bảng"><span class="ginfo hint"></span><span class="sp"></span><span class="gedit" hidden><button class="gsave primary sm"></button><button class="gcancel ghost sm">Hủy sửa</button></span><div class="gexp"><button class="ghost sm gexpb">Xuất ▾</button><div class="gmenu" hidden></div></div></div><div class="gbody"></div>';
+  host.innerHTML = '<div class="gtool"><input class="gfilter" placeholder="Lọc nhanh..." aria-label="Lọc nhanh trong bảng"><span class="ginfo hint"></span><span class="sp"></span><button class="gadd ghost sm" hidden>+ Thêm dòng</button><span class="gedit" hidden><button class="gsave primary sm"></button><button class="gcancel ghost sm">Hủy sửa</button></span><div class="gexp"><button class="ghost sm gexpb">Xuất ▾</button><div class="gmenu" hidden></div></div></div><div class="gbody"></div>';
   const body = $('.gbody', host), menu = $('.gmenu', host), inp = $('.gfilter', host), info = $('.ginfo', host);
   const cmp = (a, b) => {
     if (a === b) return 0; if (a === null) return 1; if (b === null) return -1;
@@ -31,7 +31,7 @@ function makeGrid(host, opts = {}) {
     if (S.page >= pages) S.page = pages - 1;
     const from = S.page * S.size, slice = view.slice(from, from + S.size);
     let h = '<div class="gwrap"><table><thead><tr><th class="rn">#</th>';
-    S.cols.forEach((c, i) => { h += `<th data-c="${i}" title="Bấm để sắp xếp">${esc(c)}${S.sort === i ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`; });
+    S.cols.forEach((c, i) => { h += `<th data-c="${i}" title="Bấm: sắp xếp · Chuột phải: thống kê cột">${esc(c)}${S.sort === i ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`; });
     h += '</tr></thead><tbody>';
     slice.forEach((r, ri) => {
       const p = pend.get(r); h += `<tr data-vi="${from + ri}"><td class="rn" title="Bấm để xem cả bản ghi">${from + ri + 1}</td>`;
@@ -42,6 +42,7 @@ function makeGrid(host, opts = {}) {
     body.innerHTML = h;
     info.textContent = `${n}${S.filter ? ' / ' + S.rows.length : ''} dòng × ${S.cols.length} cột${ed() ? ' · bấm đúp ô để sửa' : ''}`;
     const pn = [...pend.values()].reduce((a, m) => a + m.size, 0);
+    $('.gadd', host).hidden = !(ed() && opts.onInsert);
     $('.gedit', host).hidden = !pn; $('.gsave', host).textContent = `Lưu ${pn} thay đổi`;
   }
   /* ----- xuất ----- */
@@ -71,17 +72,50 @@ function makeGrid(host, opts = {}) {
     const close = () => { menu.hidden = true; document.removeEventListener('click', close); }; if (!menu.hidden) setTimeout(() => document.addEventListener('click', close), 0);
   };
   menu.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { menu.hidden = true; doExport(b.dataset.k); } };
+  $('.gadd', host).onclick = () => ed() && opts.onInsert && opts.onInsert(ed());
   $('.gcancel', host).onclick = () => { pend.clear(); paint(); };
   $('.gsave', host).onclick = async () => {
     const e = ed(); if (!e) return; const changes = [];
     for (const [row, m] of pend) { const pk = {}; e.pkIdx.forEach(i => { pk[S.cols[i]] = row[i]; }); const set = {}; m.forEach((v, ci) => { set[S.cols[ci]] = v; }); changes.push({ pk, set }); }
     try { await e.save(changes); pend.clear(); } catch (err) { toast('Không lưu được: ' + err.message, 'bad'); }
   };
+  body.addEventListener('contextmenu', e => {
+    const th = e.target.closest('th[data-c]'); if (!th) return;
+    e.preventDefault();
+    const ci = +th.dataset.c, name = S.cols[ci];
+    const old = $('.colstats'); if (old) old.remove();
+    let nulls = 0, sum = 0, numCnt = 0, min = null, max = null;
+    const freq = new Map();
+    for (const r of view) {
+      const v = r[ci];
+      if (v === null || v === undefined) { nulls++; continue; }
+      const k = v instanceof Uint8Array ? `[BLOB]` : String(v);
+      freq.set(k, (freq.get(k) || 0) + 1);
+      if (typeof v === 'number' && isFinite(v)) {
+        sum += v; numCnt++;
+        if (min === null || v < min) min = v;
+        if (max === null || v > max) max = v;
+      }
+    }
+    const top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const pop = document.createElement('div');
+    pop.className = 'colstats';
+    pop.innerHTML = `<h4><span>${esc(name)}</span><small>${view.length} dòng</small></h4>` +
+      `<table><tr><td>Khác nhau (Distinct)</td><td>${freq.size}</td></tr><tr><td>Giá trị NULL</td><td>${nulls}</td></tr>` +
+      (numCnt ? `<tr><td>Nhỏ nhất (Min)</td><td>${min}</td></tr><tr><td>Lớn nhất (Max)</td><td>${max}</td></tr><tr><td>Trung bình (Avg)</td><td>${(sum / numCnt).toFixed(2)}</td></tr><tr><td>Tổng (Sum)</td><td>${Number.isInteger(sum) ? sum : sum.toFixed(2)}</td></tr>` : '') +
+      `</table>` +
+      (top.length ? `<div class="cst-top"><b>Phổ biến nhất:</b>` + top.map(([k, n]) => `<div><span>${esc(k.slice(0, 22))}</span><b>${n}×</b></div>`).join('') + `</div>` : '');
+    pop.style.left = Math.min(e.clientX, innerWidth - 285) + 'px';
+    pop.style.top = Math.min(e.clientY, innerHeight - 230) + 'px';
+    document.body.appendChild(pop);
+    const close = ev => { if (!ev || !ev.target.closest('.colstats')) { pop.remove(); document.removeEventListener('mousedown', close); } };
+    setTimeout(() => document.addEventListener('mousedown', close), 0);
+  });
   body.addEventListener('click', e => {
     const th = e.target.closest('th[data-c]');
     if (th) { const i = +th.dataset.c; S.dir = S.sort === i ? -S.dir : 1; S.sort = i; build(); paint(); return; }
     const b = e.target.closest('button[data-p]'); if (b) { S.page += +b.dataset.p; paint(); return; }
-    const rn = e.target.closest('td.rn'); if (rn && opts.onRecord) { const r = view[+rn.parentNode.dataset.vi]; opts.onRecord(S.cols, pend.has(r) ? r : r); }
+    const rn = e.target.closest('td.rn'); if (rn && opts.onRecord) { const r = view[+rn.parentNode.dataset.vi]; opts.onRecord(S.cols, r, ed()); }
   });
   body.addEventListener('dblclick', e => {
     const td = e.target.closest('td[data-ci]'); if (!td || td.querySelector('input')) return;

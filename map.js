@@ -25,7 +25,7 @@ function makeMap(host) {
   const sel = $('.mapbase', host), cv = $('.mapcv', host), legend = $('.maplegend', host), msg = $('.mapmsg', host), info = $('.mapinfo', host);
   sel.innerHTML = Object.keys(BASEMAPS).map(k => `<option>${esc(k)}</option>`).join('');
   let map = null, base = null, layers = [], cur = null, tileErr = 0;
-  const dark = () => document.documentElement.dataset.theme === 'midnight';
+  const dark = () => isDarkTheme();
   sel.value = LS.get('sqlab_base', '') in BASEMAPS ? LS.get('sqlab_base', '') : (dark() ? 'Tối (Carto)' : 'Sáng (Carto)');
   function setBase(name) {
     LS.set('sqlab_base', name);

@@ -95,9 +95,23 @@ function makePgEngine(lib, proj) {
     for (const [sch, name, kind, an, t, nn, pk] of r) {
       if (hidden.has(name) && sch === 'public') continue;
       const k = sch + '.' + name;
-      if (!map.has(k)) map.set(k, { name, schema: sch, type: kind === 'v' || kind === 'm' ? 'view' : 'table', cols: [], n: null });
+      if (!map.has(k)) map.set(k, { name, schema: sch, type: kind === 'v' || kind === 'm' ? 'view' : 'table', cols: [], fks: [], n: null });
       map.get(k).cols.push({ n: an, t, nn: nn ? 1 : 0, pk: pk ? 1 : 0 });
     }
+    try {
+      const fkr = await rows(`SELECT n.nspname, c.relname, a.attname, nr.nspname, cr.relname, ar.attname
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid=con.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+        JOIN pg_class cr ON cr.oid=con.confrelid JOIN pg_namespace nr ON nr.oid=cr.relnamespace
+        JOIN unnest(con.conkey, con.confkey) AS k(ak, fk) ON true
+        JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.ak
+        JOIN pg_attribute ar ON ar.attrelid=cr.oid AND ar.attnum=k.fk
+        WHERE con.contype='f' AND n.nspname NOT LIKE 'pg_%'`);
+      for (const [sch, tbl, col, , rt, rc] of fkr) {
+        const m = map.get(sch + '.' + tbl);
+        if (m) m.fks.push({ col, refTable: rt, refCol: rc });
+      }
+    } catch (e) {}
     return [...map.values()];
   }
   const eng = {

@@ -95,3 +95,63 @@ function toKML(cols, rows, geo, rowIdx, name = 'SQLab') {
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(name)}</name>${pm}</Document></kml>`;
 }
+
+/* ---- Đọc file Excel .xlsx (ZIP + XML thuần không cần thư viện ngoài) ---- */
+async function fromXlsx(arrayBuffer) {
+  const u8 = new Uint8Array(arrayBuffer), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('File không phải định dạng .xlsx hợp lệ');
+  const cdOff = dv.getUint32(eocd + 16, true), cdCnt = dv.getUint16(eocd + 10, true);
+  const dec = new TextDecoder(), files = new Map();
+  let p = cdOff;
+  for (let i = 0; i < cdCnt && p + 46 <= u8.length; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), compSz = dv.getUint32(p + 20, true);
+    const fnLen = dv.getUint16(p + 28, true), exLen = dv.getUint16(p + 30, true), cmLen = dv.getUint16(p + 32, true);
+    const lhOff = dv.getUint32(p + 42, true), name = dec.decode(u8.subarray(p + 46, p + 46 + fnLen));
+    files.set(name, { method, compSz, lhOff });
+    p += 46 + fnLen + exLen + cmLen;
+  }
+  const readText = async name => {
+    const e = files.get(name); if (!e) return null;
+    const lfn = dv.getUint16(e.lhOff + 26, true), lex = dv.getUint16(e.lhOff + 28, true);
+    const start = e.lhOff + 30 + lfn + lex, slice = u8.subarray(start, start + e.compSz);
+    if (e.method === 0) return dec.decode(slice);
+    if (e.method === 8 && typeof DecompressionStream === 'function') {
+      const ab = await new Response(new Blob([slice]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      return dec.decode(ab);
+    }
+    throw new Error('Trình duyệt chưa hỗ trợ giải nén deflate-raw để đọc file .xlsx');
+  };
+  const dp = new DOMParser();
+  const sstXml = await readText('xl/sharedStrings.xml');
+  const sst = sstXml ? [...dp.parseFromString(sstXml, 'application/xml').querySelectorAll('si')].map(si => si.textContent || '') : [];
+  const sheetName = files.has('xl/worksheets/sheet1.xml') ? 'xl/worksheets/sheet1.xml' : [...files.keys()].find(k => /^xl\/worksheets\/sheet\d*\.xml$/i.test(k));
+  if (!sheetName) throw new Error('Không tìm thấy sheet dữ liệu trong file .xlsx');
+  const doc = dp.parseFromString(await readText(sheetName), 'application/xml');
+  const colIdx = ref => {
+    const m = /^([A-Z]+)/i.exec(ref || ''); if (!m) return 0;
+    let n = 0; for (const ch of m[1].toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+  };
+  const out = [];
+  doc.querySelectorAll('sheetData > row').forEach(rowEl => {
+    const row = []; let col = 0;
+    rowEl.querySelectorAll('c').forEach(c => {
+      const ref = c.getAttribute('r'); const ci = ref ? colIdx(ref) : col;
+      while (row.length < ci) row.push('');
+      const ty = c.getAttribute('t') || '', vEl = c.querySelector('v'), isEl = c.querySelector('is');
+      let val = '';
+      if (ty === 's' && vEl) val = sst[+vEl.textContent] ?? '';
+      else if (ty === 'inlineStr' && isEl) val = isEl.textContent || '';
+      else if (ty === 'b' && vEl) val = vEl.textContent === '1' ? 'true' : 'false';
+      else if (vEl) val = vEl.textContent || '';
+      row[ci] = val; col = ci + 1;
+    });
+    if (row.some(x => x !== '')) out.push(row);
+  });
+  return out;
+}

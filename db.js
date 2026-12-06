@@ -133,10 +133,11 @@ const sqliteEngine = {
     const meta = [];
     const r = db.exec("SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name");
     for (const [name, type] of (r[0] ? r[0].values : [])) {
-      let cols = [], n = null;
+      let cols = [], n = null, fks = [];
       try { cols = db.exec(`PRAGMA table_info(${q(name)})`)[0].values.map(c => ({ n: c[1], t: c[2], nn: c[3], pk: c[5] })); } catch (e) {}
+      try { const fr = db.exec(`PRAGMA foreign_key_list(${q(name)})`); if (fr[0]) fks = fr[0].values.map(f => ({ col: f[3], refTable: f[2], refCol: f[4] || 'id' })); } catch (e) {}
       try { n = db.exec(`SELECT COUNT(*) FROM ${q(name)}`)[0].values[0][0]; } catch (e) {}
-      meta.push({ name, type, cols, n });
+      meta.push({ name, type, cols, n, fks });
     }
     return meta;
   },

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi" data-theme="ocean">
+<html lang="vi" data-theme="vscode">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -70,6 +70,14 @@
           >SQLite</span
         >
       </div>
+      <button
+        id="cmdTrigger"
+        class="cmdbar"
+        title="Mở bảng lệnh nhanh (Ctrl+Shift+P hoặc F1)"
+      >
+        <span class="cmdtxt" data-ic="search">Tìm bảng, lệnh, chủ đề...</span>
+        <kbd>Ctrl+Shift+P</kbd>
+      </button>
       <div
         class="layouts"
         id="layouts"
@@ -97,22 +105,36 @@
           title="Code | Bản đồ (chia đôi khung trên)"
           data-ic="lay4"
         ></button>
+        <button
+          data-lay="ex"
+          title="Bài tập: Đề bài (trái) | Truy vấn (phải)"
+          data-ic="book"
+        ></button>
       </div>
       <label
         class="chk"
         title="Mỗi lần chạy được bọc trong giao dịch, lỗi giữa chừng sẽ tự ROLLBACK"
         ><input type="checkbox" id="atomic" checked /> Giao dịch an toàn</label
       >
-      <span id="status" class="status">Đang khởi động...</span>
       <div class="hright">
+        <button id="btnLearn" class="hbtn" data-ic="bulb" title="Sổ tay Kiến thức & Thực hành SQL / PostgreSQL Data Engineer (F2)">Kiến thức</button>
+        <button id="btnEx" class="hbtn" data-ic="book" title="Mở cửa sổ nổi Đề bài (Alt+Q)">Đề bài</button>
+        <button id="btnSample" class="hbtn" data-ic="spark" title="Nạp bộ dữ liệu mẫu để thực hành ngay">Mẫu</button>
+        <button id="btnCsv" class="hbtn" data-ic="upload" title="Nhập file CSV thành bảng mới">CSV</button>
         <button id="btnShare" class="hbtn" data-ic="share">Chia sẻ</button>
         <button id="btnBackup" class="hbtn accent" data-ic="cloud">
           Sao lưu
         </button>
         <button
+          id="btnFx"
+          class="hbtn icon"
+          title="Hiệu ứng gõ chữ &amp; rê chuột (VS Code FX)"
+          data-ic="fx"
+        ></button>
+        <button
           id="btnTheme"
           class="hbtn icon"
-          title="Màu chủ đề"
+          title="Màu chủ đề dịu mắt"
           data-ic="palette"
         ></button>
         <button
@@ -124,30 +146,64 @@
       </div>
     </header>
     <div class="main">
+      <nav class="actbar" id="actBar" aria-label="Thanh hoạt động">
+        <div class="actgrp" id="sTabs">
+          <button
+            data-s="tables"
+            class="on"
+            data-ic="table"
+            title="Cấu trúc database (Explorer)"
+          ></button>
+          <button
+            data-s="hist"
+            data-ic="history"
+            title="Lịch sử truy vấn"
+          ></button>
+          <button
+            data-s="ref"
+            data-ic="bulb"
+            title="Học &amp; Cú pháp mẫu"
+          ></button>
+          <button
+            data-s="ex"
+            data-ic="book"
+            title="Đề bài / Bài tập SQL (Kiểu C)"
+          ></button>
+          <button
+            data-s="dq"
+            data-ic="shield"
+            title="Data Quality Profiler &amp; Data Diff"
+          ></button>
+          <button
+            data-s="pipe"
+            data-ic="pipe"
+            title="Pipeline Studio (DAG, Incremental Load &amp; CDC)"
+          ></button>
+        </div>
+        <div class="actgrp">
+          <button
+            id="actPanel"
+            data-ic="panel"
+            title="Ẩn/hiện khung Kết quả (Ctrl+J)"
+          ></button>
+          <button
+            id="actCmd"
+            data-ic="cmd"
+            title="Bảng lệnh (Ctrl+Shift+P)"
+          ></button>
+        </div>
+      </nav>
       <aside id="side" class="pane">
         <div class="shead">
-          <div class="seg" id="sTabs">
+          <span class="stitle" id="sideTitle">Cấu trúc database</span>
+          <div class="sactions">
             <button
-              data-s="tables"
-              class="on"
-              data-ic="table"
-              title="Cấu trúc database"
-            >
-              <span class="lb">Cấu trúc</span>
-            </button>
-            <button data-s="hist" data-ic="history" title="Lịch sử thao tác">
-              <span class="lb">Lịch sử</span>
-            </button>
-            <button data-s="ref" data-ic="bulb" title="Tham khảo nhanh">
-              <span class="lb">Học</span>
-            </button>
+              id="sToggle"
+              class="icon"
+              data-ic="side"
+              title="Thu gọn / mở sidebar (Ctrl+B)"
+            ></button>
           </div>
-          <button
-            id="sToggle"
-            class="icon"
-            data-ic="side"
-            title="Thu gọn / mở rộng (Ctrl+B)"
-          ></button>
         </div>
         <div id="sTables" class="sbody">
           <div class="sfilter">
@@ -165,6 +221,10 @@
           <div id="treeBody" class="tbody"></div>
         </div>
         <div id="sHist" class="sbody" hidden>
+          <div class="seg bm-seg" id="hMode">
+            <button data-hm="hist" class="on">Lịch sử</button>
+            <button data-hm="bm">Đã lưu ★</button>
+          </div>
           <div class="sfilter">
             <input
               id="hFilter"
@@ -189,20 +249,48 @@
           </div>
           <div id="refBody" class="tbody"></div>
         </div>
+        <div id="sEx" class="sbody" hidden></div>
+        <div id="sDq" class="sbody" hidden></div>
+        <div id="sPipe" class="sbody" hidden></div>
       </aside>
+      <div class="vres" id="sres" title="Kéo để đổi độ rộng sidebar"></div>
       <div class="work">
         <div class="top2" id="top2">
           <section id="leftPane" class="pane">
             <div class="tabs" id="lTabs"></div>
             <div id="pScript" class="panel">
               <div class="tool">
-                <button id="runScript" class="primary" disabled data-ic="play">
+                <button id="runScript" class="primary sm" disabled data-ic="play">
                   Chạy script</button
-                ><button id="fmtL" class="ghost" data-ic="format">
+                ><button
+                  id="runStmtL"
+                  class="ghost sm"
+                  disabled
+                  data-ic="playOne"
+                  title="Chạy riêng câu lệnh tại con trỏ (F9)"
+                >
+                  Tại trỏ</button
+                ><button
+                  id="fmtL"
+                  class="ghost sm"
+                  data-ic="format"
+                  title="Định dạng code (Shift+Alt+F)"
+                >
                   Định dạng</button
+                ><button
+                  id="findL"
+                  class="icon"
+                  data-ic="search"
+                  title="Tìm &amp; thay thế (Ctrl+F / Ctrl+H)"
+                ></button
+                ><button
+                  id="starL"
+                  class="icon"
+                  data-ic="star"
+                  title="Lưu thành truy vấn mẫu ★"
+                ></button
                 ><span class="hint"
-                  >Ctrl+Enter chạy · Shift+Alt+F định dạng · Ctrl+S lưu
-                  .sql</span
+                  >Ctrl+Enter chạy · F9 chạy câu tại trỏ · Ctrl+F tìm</span
                 >
               </div>
               <div id="edScript" class="edhost"></div>
@@ -221,23 +309,63 @@
               </div>
               <div id="dGrid" class="grid"></div>
             </div>
+            <div id="pEx" class="panel" hidden></div>
           </section>
           <div class="vres" id="vres" title="Kéo để đổi độ rộng"></div>
           <section id="rightPane" class="pane">
             <div class="tabs" id="rTabs"></div>
             <div class="tool">
-              <button id="runQuery" class="primary" disabled data-ic="play">
+              <button id="runQuery" class="primary sm" disabled data-ic="play">
                 Chạy truy vấn</button
               ><button
+                id="runStmtR"
+                class="ghost sm"
+                disabled
+                data-ic="playOne"
+                title="Chạy riêng câu lệnh tại con trỏ (F9)"
+              >
+                Tại trỏ</button
+              ><button
                 id="explainQ"
-                class="ghost"
+                class="ghost sm"
                 data-ic="explain"
                 title="Xem kế hoạch thực thi (EXPLAIN)"
               >
                 Giải thích</button
-              ><button id="fmtR" class="ghost" data-ic="format">
+              ><button
+                id="btnPlan"
+                class="ghost sm"
+                data-ic="plan"
+                title="Phân tích Visual EXPLAIN ANALYZE Tree đa engine"
+              >
+                Plan</button
+              ><button
+                id="btnCteDbg"
+                class="ghost sm"
+                data-ic="playOne"
+                title="Chạy thử riêng CTE tại con trỏ (CTE Step Debugger)"
+              >
+                CTE</button
+              ><button
+                id="fmtR"
+                class="ghost sm"
+                data-ic="format"
+                title="Định dạng code (Shift+Alt+F)"
+              >
                 Định dạng</button
-              ><span class="hint">Bôi đen để chạy riêng một đoạn</span>
+              ><button
+                id="findR"
+                class="icon"
+                data-ic="search"
+                title="Tìm &amp; thay thế (Ctrl+F / Ctrl+H)"
+              ></button
+              ><button
+                id="starR"
+                class="icon"
+                data-ic="star"
+                title="Lưu thành truy vấn mẫu ★"
+              ></button
+              ><span class="hint">Bôi đen để chạy riêng · Ctrl+Space gợi ý</span>
             </div>
             <div id="edQuery" class="edhost"></div>
           </section>
@@ -253,9 +381,28 @@
         <section id="bottom" class="pane">
           <div class="tabs" id="bTabs">
             <button data-b="res" class="on">Kết quả</button>
+            <button data-b="chart" data-ic="chart">Biểu đồ</button>
+            <button data-b="erd" data-ic="erd">Sơ đồ ERD</button>
+            <button data-b="plan" data-ic="plan">Visual Plan</button>
+            <button data-b="dag" data-ic="pipe">Lineage DAG</button>
             <button data-b="map" id="tabMap" hidden>Bản đồ</button>
+            <button data-b="prob" id="tabProb">
+              Vấn đề <span id="probBadge" class="pbadge" hidden>0</span>
+            </button>
             <button data-b="log">Thông báo</button>
-            <span class="sp"></span><span id="binfo" class="hint"></span>
+            <span class="sp"></span><span id="binfo" class="hint"></span
+            ><button
+              id="bMax"
+              class="icon"
+              data-ic="max"
+              title="Phóng to / Thu vừa khung dưới"
+            ></button
+            ><button
+              id="bToggle"
+              class="icon"
+              data-ic="down"
+              title="Thu gọn / mở khung dưới (Ctrl+J)"
+            ></button>
           </div>
           <div class="bcols">
             <div class="bleft">
@@ -265,6 +412,11 @@
                 <div id="resGrid" class="grid"></div>
               </div>
               <div id="bMap" class="panel" hidden></div>
+              <div id="bChart" class="panel" hidden></div>
+              <div id="bErd" class="panel" hidden></div>
+              <div id="bPlan" class="panel" hidden></div>
+              <div id="bDag" class="panel" hidden></div>
+              <div id="bProb" class="panel prob-list" hidden></div>
               <div id="bLog" class="panel logp" hidden></div>
             </div>
             <div
@@ -278,6 +430,71 @@
         </section>
       </div>
     </div>
+    <footer class="statusbar" id="statusBar">
+      <div class="sb-left">
+        <button
+          id="sbDb"
+          class="sb-item sb-brand"
+          data-ic="db"
+          title="Chọn hoặc tạo database"
+        >
+          <span id="sbDbName">SQLite</span>
+        </button>
+        <button
+          id="sbSafe"
+          class="sb-item"
+          data-ic="shield"
+          title="Bật/tắt Giao dịch an toàn (tự ROLLBACK khi lỗi)"
+        >
+          <span>Giao dịch an toàn</span>
+        </button>
+        <button
+          id="sbProbs"
+          class="sb-item"
+          title="Mở bảng Vấn đề (lỗi &amp; cảnh báo)"
+        >
+          <span id="sbProbText">0 lỗi · 0 cảnh báo</span>
+        </button>
+        <span id="status" class="sb-item sb-status">Đang khởi động...</span>
+      </div>
+      <div class="sb-right">
+        <span id="sbSel" class="sb-item" hidden></span>
+        <button
+          id="sbPos"
+          class="sb-item"
+          title="Đi tới dòng (Ctrl+G)"
+        >
+          Dòng 1, Cột 1
+        </button>
+        <button
+          id="sbWrap"
+          class="sb-item"
+          title="Bật/tắt xuống dòng (Alt+Z)"
+        >
+          Wrap: Tắt
+        </button>
+        <button
+          id="sbFont"
+          class="sb-item"
+          title="Cỡ chữ editor (Ctrl+= / Ctrl+- / bấm để đặt lại)"
+        >
+          13px
+        </button>
+        <button
+          id="sbFx"
+          class="sb-item"
+          title="Đổi hiệu ứng gõ chữ &amp; rê chuột"
+        >
+          FX
+        </button>
+        <button
+          id="sbTimer"
+          class="sb-item sb-timer"
+          title="Đồng hồ tập trung"
+        ></button>
+        <span id="sbLang" class="sb-item">SQLite</span>
+      </div>
+    </footer>
 
     <div id="modal" class="modal" hidden>
       <div
@@ -325,13 +542,21 @@
           </div>
         </div>
         <div class="msec">
-          <h4>3. File khác</h4>
+          <h4>3. File khác &amp; Toàn bộ Workspace (IndexedDB)</h4>
           <div class="row">
             <button id="bkSqlite">Tải .sqlite</button
             ><button id="bkSqliteIn">Mở .sqlite</button
-            ><button id="bkSqlIn">Mở file .sql (tab mới)</button>
+            ><button id="bkSqlIn">Mở file .sql (tab mới)</button
+            ><button id="bkWsOut" class="primary">Xuất Toàn Workspace</button
+            ><button id="bkWsIn">Khôi phục Workspace...</button>
           </div>
         </div>
+        <input
+          type="file"
+          id="fileWs"
+          accept=".json,application/json"
+          hidden
+        />
         <input
           type="file"
           id="fileJson"
@@ -392,7 +617,7 @@
           <button class="icon mclose" data-ic="x" title="Đóng"></button>
         </div>
         <div id="vBody" class="vbody"></div>
-        <div class="row"><button id="vCopy" class="primary">Copy</button></div>
+        <div class="row"><button id="vCopy" class="primary">Copy</button><button id="vDel" class="danger" hidden>Xóa dòng này</button></div>
       </div>
     </div>
     <div id="inspModal" class="modal" hidden>
@@ -423,49 +648,85 @@
     <div id="keysModal" class="modal" hidden>
       <div class="mbox" role="dialog" aria-modal="true" aria-label="Phím tắt">
         <div class="mhead">
-          <h3>Phím tắt</h3>
+          <h3>Phím tắt (giống VS Code)</h3>
           <button class="icon mclose" data-ic="x" title="Đóng"></button>
         </div>
         <table class="keys">
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> / <kbd>F1</kbd></td>
+            <td>Mở Bảng lệnh nhanh (tìm bảng, lệnh, đổi chủ đề)</td>
+          </tr>
+          <tr>
+            <td><kbd>F2</kbd></td>
+            <td>Mở Giáo trình &amp; Ôn tập kiến thức SQL / Data Engineer</td>
+          </tr>
           <tr>
             <td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td>
             <td>Chạy (đoạn bôi đen hoặc cả tab)</td>
           </tr>
           <tr>
+            <td><kbd>F9</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Enter</kbd></td>
+            <td>Chạy riêng câu lệnh tại con trỏ</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>H</kbd></td>
+            <td>Tìm kiếm &amp; thay thế trong editor</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>G</kbd></td>
+            <td>Đi tới dòng bất kỳ</td>
+          </tr>
+          <tr>
             <td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd></td>
-            <td>Định dạng code</td>
+            <td>Định dạng code SQL</td>
           </tr>
           <tr>
             <td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td>
-            <td>Gợi ý thủ công</td>
+            <td>Gợi ý thông minh (IntelliSense)</td>
           </tr>
           <tr>
             <td><kbd>Ctrl</kbd>+<kbd>/</kbd></td>
             <td>Bật/tắt chú thích dòng</td>
           </tr>
           <tr>
-            <td><kbd>Ctrl</kbd>+<kbd>D</kbd></td>
-            <td>Chọn từ đang trỏ, bấm tiếp để chọn lần xuất hiện kế</td>
+            <td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd></td>
+            <td>Di chuyển dòng lên / xuống</td>
           </tr>
           <tr>
-            <td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td>
-            <td>Đổi tất cả chỗ giống phần bôi đen</td>
+            <td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd></td>
+            <td>Nhân đôi dòng hiện tại</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td>
+            <td>Xóa dòng hiện tại</td>
+          </tr>
+          <tr>
+            <td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td>
+            <td>Thụt lề / bỏ thụt lề vùng đang chọn</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td>
+            <td>Chọn lần xuất hiện kế / thay thế tất cả</td>
+          </tr>
+          <tr>
+            <td><kbd>Alt</kbd>+<kbd>Z</kbd></td>
+            <td>Bật/tắt xuống dòng tự động (Word Wrap)</td>
+          </tr>
+          <tr>
+            <td><kbd>Alt</kbd>+<kbd>Q</kbd></td>
+            <td>Bật/tắt cửa sổ nổi Đề bài (Kiểu B)</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td>
+            <td>Phóng to / thu nhỏ / đặt lại cỡ chữ editor</td>
+          </tr>
+          <tr>
+            <td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>J</kbd></td>
+            <td>Ẩn/hiện Sidebar / Khung kết quả</td>
           </tr>
           <tr>
             <td><kbd>Ctrl</kbd>+<kbd>S</kbd></td>
             <td>Lưu tab hiện tại ra file .sql</td>
-          </tr>
-          <tr>
-            <td><kbd>Ctrl</kbd>+<kbd>B</kbd></td>
-            <td>Thu gọn / mở sidebar</td>
-          </tr>
-          <tr>
-            <td>Bấm đúp ô kết quả</td>
-            <td>Sửa (nếu sửa được) hoặc xem đầy đủ</td>
-          </tr>
-          <tr>
-            <td>Chuột phải bảng</td>
-            <td>Menu: dữ liệu, cấu trúc, SELECT, DDL...</td>
           </tr>
         </table>
       </div>
@@ -484,15 +745,222 @@
         <label class="fld"
           >Ngôn ngữ / engine
           <select id="npEngine">
-            <option value="sqlite">SQLite</option>
-            <option value="pg">PostgreSQL</option>
-            <option value="pgis">PostgreSQL + PostGIS</option>
+            <option value="sqlite">SQLite (Offline WASM)</option>
+            <option value="pg">PostgreSQL (WASM)</option>
+            <option value="pgis">PostgreSQL + PostGIS (Bản đồ GIS)</option>
+            <option value="duckdb">DuckDB (OLAP Phân tích dữ liệu)</option>
+            <option value="mysql">MySQL / JS-SQL (AlaSQL)</option>
+          </select></label
+        >
+        <label class="fld"
+          >Dữ liệu khởi tạo
+          <select id="npSample">
+            <option value="">Trống (tự tạo bảng)</option>
+            <option value="school">Mẫu: Quản lý Sinh viên (4 bảng)</option>
+            <option value="shop">Mẫu: Bán hàng &amp; Doanh thu (4 bảng)</option>
+            <option value="de_lab">Mẫu: Data Engineer Lab (Events, SCD2, JSON)</option>
+            <option value="hcm_gis">Mẫu: Địa điểm TP.HCM (PostGIS)</option>
           </select></label
         >
         <p id="npNote" class="hint">Nhẹ, chạy ngay, không cần mạng.</p>
         <div class="row">
           <button id="npOk" class="primary">Tạo</button
           ><button id="npCancel">Hủy</button>
+        </div>
+      </div>
+    </div>
+    <div id="engModal" class="modal" hidden>
+      <div
+        class="mbox small"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Đổi ngôn ngữ / Engine"
+      >
+        <div class="mhead"><h3>Đổi ngôn ngữ / Engine</h3></div>
+        <div class="fld">
+          Database: <b id="ceCurName"></b> (<span id="ceCurEng" class="hint"></span>)
+        </div>
+        <label class="fld"
+          >Chuyển sang ngôn ngữ / engine
+          <select id="ceEngine">
+            <option value="sqlite">SQLite (Offline WASM)</option>
+            <option value="pg">PostgreSQL (WASM)</option>
+            <option value="pgis">PostgreSQL + PostGIS (Bản đồ GIS)</option>
+            <option value="duckdb">DuckDB (OLAP Phân tích dữ liệu)</option>
+            <option value="mysql">MySQL / JS-SQL (AlaSQL)</option>
+          </select></label
+        >
+        <label class="chk"
+          ><input id="ceMigrate" type="checkbox" checked /> Tự chuyển bảng &amp; dữ liệu sang engine mới</label
+        >
+        <p id="ceNote" class="hint"></p>
+        <div class="row">
+          <button id="ceOk" class="primary">Chuyển đổi</button
+          ><button id="ceCancel">Hủy</button>
+        </div>
+      </div>
+    </div>
+    <div id="cmdModal" class="modal cmdmodal" hidden>
+      <div
+        class="cmdbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bảng lệnh nhanh"
+      >
+        <div class="cmdinp-wrap">
+          <span data-ic="search"></span>
+          <input
+            id="cmdInp"
+            placeholder="Gõ lệnh, tên bảng, chủ đề, hoặc :số_dòng..."
+            autocomplete="off"
+          />
+          <kbd>Esc</kbd>
+        </div>
+        <div id="cmdList" class="cmdlist"></div>
+      </div>
+    </div>
+    <div id="dlgModal" class="modal" hidden>
+      <div class="mbox small" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+        <div class="mhead">
+          <h3 id="dlgTitle">Xác nhận</h3>
+          <button class="icon" id="dlgClose" data-ic="x" title="Đóng"></button>
+        </div>
+        <p id="dlgMsg" class="hint" style="margin:10px 0 6px"></p>
+        <label class="fld" id="dlgInpWrap" hidden>
+          <input id="dlgInp" autocomplete="off" />
+        </label>
+        <div class="row" style="justify-content:flex-end;margin-top:14px">
+          <button id="dlgCancel">Hủy</button>
+          <button id="dlgOk" class="primary">Đồng ý</button>
+        </div>
+      </div>
+    </div>
+    <div id="insModal" class="modal" hidden>
+      <div class="mbox small" role="dialog" aria-modal="true" aria-labelledby="insTitle">
+        <div class="mhead">
+          <h3 id="insTitle">Thêm dòng mới</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <div id="insForm" class="ins-form"></div>
+        <div class="row" style="justify-content:flex-end;margin-top:14px">
+          <button class="mclose">Hủy</button>
+          <button id="insOk" class="primary">Thêm dòng</button>
+        </div>
+      </div>
+    </div>
+    <div id="csvModal" class="modal" hidden>
+      <div class="mbox wide" role="dialog" aria-modal="true" aria-label="Nhập file CSV">
+        <div class="mhead">
+          <h3>Nhập CSV / Excel (.xlsx) / Parquet / JSON thành bảng</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <div class="row">
+          <button id="csvPick" class="primary" data-ic="upload">Chọn file (.csv, .xlsx, .parquet, .json)</button>
+          <label class="hint">Tên bảng <input id="csvTable" value="du_lieu_csv" style="width:160px;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:4px 8px"></label>
+          <label class="hint">Ngăn cách <select id="csvDelim" style="background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:4px 6px"><option value="auto">Tự nhận diện</option><option value=",">Dấu phẩy (,)</option><option value=";">Chấm phẩy (;)</option><option value="tab">Tab</option></select></label>
+          <label class="chk" style="color:var(--text)"><input type="checkbox" id="csvHeader" checked> Dòng đầu là tên cột</label>
+        </div>
+        <textarea id="csvPaste" rows="4" placeholder="Hoặc dán nội dung CSV vào đây..." style="margin-top:8px"></textarea>
+        <div id="csvPreview" class="vbody" style="max-height:36vh"></div>
+        <input type="file" id="csvFile" accept=".csv,.tsv,.txt,.json,.xlsx,.parquet" hidden>
+        <div class="row" style="justify-content:flex-end">
+          <button class="mclose">Hủy</button>
+          <button id="csvOk" class="primary" disabled>Nhập vào database</button>
+        </div>
+      </div>
+    </div>
+    <div id="sampleModal" class="modal" hidden>
+      <div class="mbox small" role="dialog" aria-modal="true" aria-label="Chọn dữ liệu mẫu">
+        <div class="mhead">
+          <h3>Nạp dữ liệu mẫu (Playground)</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <p class="hint">Tạo nhanh bảng, khóa ngoại &amp; dữ liệu tiếng Việt để thử Truy vấn, Biểu đồ, Sơ đồ ERD và Bản đồ.</p>
+        <div class="sample-list">
+          <button data-sample="school"><b>Quản lý Sinh viên &amp; Môn học</b><small>4 bảng có PK/FK (khoa, sinh_vien, mon_hoc, dang_ky) · hợp thử JOIN, ERD</small></button>
+          <button data-sample="shop"><b>Bán hàng &amp; Doanh thu</b><small>4 bảng (khach_hang, san_pham, don_hang, chi_tiet_don) · hợp thử Biểu đồ, DuckDB</small></button>
+          <button data-sample="de_lab"><b>Data Engineer Lab (Events, JSON, SCD Type 2)</b><small>4 bảng thực chiến (de_users, de_orders, de_events, de_dim_customer_scd) · luyện CTE, Window, Dedup, Funnel, JSONB</small></button>
+          <button data-sample="hcm_gis"><b>Địa điểm &amp; Quận TP.HCM (PostGIS)</b><small>Dữ liệu điểm &amp; đa giác tọa độ 4326 · vẽ trực tiếp lên Bản đồ Leaflet</small></button>
+        </div>
+      </div>
+    </div>
+    <div id="exFloat" class="ex-float" hidden>
+      <div id="exFloatHead" class="ex-fhead" title="Kéo để di chuyển cửa sổ đề bài">
+        <span data-ic="book"></span>
+        <b id="exFloatTitle">Đề bài SQL</b>
+        <button id="exFloatPrev" class="icon" data-ic="prev" title="Câu trước"></button>
+        <button id="exFloatNext" class="icon" data-ic="next" title="Câu sau"></button>
+        <button id="exFloatAlpha" class="icon" title="Làm mờ nhẹ nền">◐</button>
+        <button id="exFloatMin" class="icon" title="Thu gọn / mở rộng">_</button>
+        <button id="exFloatClose" class="icon" data-ic="x" title="Đóng cửa sổ nổi"></button>
+      </div>
+      <div id="exFloatBody" class="ex-fbody"></div>
+      <div id="exFloatGrip" class="ex-grip" title="Kéo để đổi kích thước"></div>
+    </div>
+    <div id="exPasteModal" class="modal" hidden>
+      <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="exPasteTitle">
+        <div class="mhead">
+          <h3 id="exPasteTitle">Dán đề bài SQL</h3>
+          <button class="icon mclose" data-ic="x" title="Đóng"></button>
+        </div>
+        <p class="hint">Hỗ trợ tự tách <code>Câu 1...</code>, <code>Bài 2...</code>, <code>1. ...</code>, comment <code>-- Mức 1...</code>, hoặc bấm <b>Ctrl+V</b> để dán thẳng ảnh chụp màn hình đề!</p>
+        <textarea id="exPasteTxt" rows="9" placeholder="Dán đề bài của bạn vào đây...&#10;Ví dụ:&#10;-- Câu 1: Liệt kê đơn hàng COMPLETED...&#10;-- Câu 2: Tính tổng doanh thu theo danh mục..."></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <label class="chk" style="color:var(--text)"><input type="checkbox" id="exPasteReplace"> Thay thế đề cũ</label>
+          <div class="row" style="margin:0">
+            <button class="mclose">Hủy</button>
+            <button id="exPasteOk" class="primary">Tách &amp; Thêm vào đề</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="exImgModal" class="modal" hidden>
+      <div class="mbox wide" role="dialog" aria-modal="true" aria-label="Xem ảnh đề bài">
+        <div class="mhead">
+          <h3>Ảnh đề bài</h3>
+          <div class="row" style="margin:0">
+            <button id="exImgMinus" class="sm">-</button>
+            <span id="exImgZoom" class="hint">100%</span>
+            <button id="exImgPlus" class="sm">+</button>
+            <button id="exImgReset" class="sm">100%</button>
+            <button id="exImgDelBtn" class="sm danger">Xóa ảnh</button>
+            <button class="icon mclose" data-ic="x" title="Đóng"></button>
+          </div>
+        </div>
+        <div class="ex-lightbox"><img id="exImgEl" alt="Ảnh đề bài phóng to"></div>
+      </div>
+    </div>
+    <div id="learnModal" class="modal" hidden>
+      <div
+        class="mbox lr-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Học & Ôn tập Kiến thức SQL Data Engineer"
+      >
+        <div class="lr-top">
+          <div class="lr-title-wrap">
+            <h3>Giáo trình &amp; Ôn tập SQL (Data Engineer)</h3>
+            <div class="lr-top-acts">
+              <button id="lrDeLabTop" class="sm" data-ic="spark" title="Nạp 4 bảng mẫu thực hành Data Engineer (Users, Orders, Events JSON, SCD2)">Nạp DE Lab</button>
+              <button id="lrClose" class="icon mclose" data-ic="x" title="Đóng (Esc)"></button>
+            </div>
+          </div>
+          <div class="lr-bar">
+            <div class="lr-tracks" id="lrTracks"></div>
+            <div class="lr-filters">
+              <input id="lrSearch" placeholder="Tìm: window, jsonb, scd2, join, upsert..." aria-label="Tìm kiến thức" />
+              <select id="lrLvl" aria-label="Lọc mức độ">
+                <option value="ALL">Mọi mức độ</option>
+                <option value="Cơ bản">Cơ bản</option>
+                <option value="Trung cấp">Trung cấp</option>
+                <option value="Data Engineer">Data Engineer</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="lr-split">
+          <aside class="lr-nav" id="lrNav"></aside>
+          <main class="lr-body" id="lrBody"></main>
         </div>
       </div>
     </div>
@@ -503,6 +971,7 @@
       </div>
     </div>
     <div id="themePop" class="themepop" hidden></div>
+    <div id="fxPop" class="themepop fxpop" hidden></div>
     <div id="ctx" class="ctx" hidden></div>
     <div id="toasts" aria-live="polite"></div>
     <script src="sql-wasm.js"></script>
@@ -510,13 +979,24 @@
     <script src="util.js"></script>
     <script src="sql-lang.js"></script>
     <script src="learn.js"></script>
+    <script src="learn-data.js"></script>
+    <script src="learn-ui.js"></script>
+    <script src="explain-viz.js"></script>
+    <script src="de-studio.js"></script>
+    <script src="pipeline-lab.js"></script>
     <script src="gis-lint.js"></script>
     <script src="exporters.js"></script>
     <script src="editor.js"></script>
     <script src="grid.js"></script>
     <script src="map.js"></script>
+    <script src="viz.js"></script>
     <script src="db.js"></script>
     <script src="pg-engine.js"></script>
+    <script src="duck-engine.js"></script>
+    <script src="mysql-engine.js"></script>
+    <script src="samples.js"></script>
+    <script src="fx.js"></script>
+    <script src="exercise.js"></script>
     <script src="app.js"></script>
     <script src="ui-explorer.js"></script>
     <script src="ui-extra.js"></script>
