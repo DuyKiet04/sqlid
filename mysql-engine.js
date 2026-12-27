@@ -119,7 +119,7 @@ function makeMysqlEngine(alasql, proj) {
     async exec(sql, atomic) {
       const stms = splitStatements(sql).map(s => s.text).filter(t => blankLit(t).trim());
       const results = []; let changes = 0, count = 0;
-      const snap = atomic ? dumpScript() : null;
+      const snap = atomic && (typeof hasWriteStmt !== 'function' || hasWriteStmt(sql)) ? dumpScript() : null;
       try {
         for (const text of stms) {
           count++;

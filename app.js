@@ -1,7 +1,7 @@
 'use strict';
 /* Lõi ứng dụng: tab script, chạy SQL, kết quả, bản đồ, bố cục, dự án */
 const editors = {}, grids = {};
-let mapView = null, mapBox = null, chartView = null, erdView = null, RES = [], resIdx = 0, PINNED = [], HIST = [], BOOKMARKS = [], histMode = 'hist', running = false, schemaTok = 0, histTimer = 0, tabsTimer = 0;
+let mapView = null, mapBox = null, chartView = null, erdView = null, RES = [], resIdx = 0, PINNED = [], HIST = [], BOOKMARKS = [], histMode = 'hist', running = false, runTok = 0, schemaTok = 0, schemaVer = 0, histTimer = 0, tabsTimer = 0, histDirty = false, logDirty = false;
 let OBJ = { schemas: [] }, lastCtx = null, mapDirty = true, curLayout = 'std', bTab = 'res', lastData = null;
 const G = { L: { tabs: [], act: '' }, R: { tabs: [], act: '' } };
 let lAct = '', ltabs = [];
@@ -18,7 +18,14 @@ function loadTabs(pid) {
   G.L = mk(m && m.L, 'Script', 'sqlab_script_', 'sqlab_script'); G.R = mk(m && m.R, 'Truy vấn', 'sqlab_query_', 'sqlab_query');
   for (const g of ['L', 'R']) if (!G[g].tabs.some(t => t.id === G[g].act)) G[g].act = G[g].tabs[0].id;
 }
-function saveTabs() { const key = 'sqlab_tabs_' + META.cur, data = JSON.stringify({ L: G.L, R: G.R }); clearTimeout(tabsTimer); tabsTimer = setTimeout(() => wsSet(key, data), 400); }
+function saveTabs() {
+  const pid = META && META.cur;
+  if (!pid) return;
+  clearTimeout(tabsTimer);
+  tabsTimer = setTimeout(() => {
+    if (META && META.cur === pid) wsSet('sqlab_tabs_' + pid, JSON.stringify({ L: G.L, R: G.R }));
+  }, 400);
+}
 function flushTabs() { clearTimeout(tabsTimer); if (META) wsSet('sqlab_tabs_' + META.cur, JSON.stringify({ L: G.L, R: G.R })); }
 const curTab = g => G[g].tabs.find(t => t.id === G[g].act);
 function renderTabs() {
@@ -38,7 +45,18 @@ function addTab(g) {
   const t = { id: uid(), name: (g === 'L' ? 'Script ' : 'Truy vấn ') + n, text: '' }; G[g].tabs.push(t); switchTab(g, 's:' + t.id);
 }
 async function closeTab(g, key) {
-  if (key.startsWith('t:')) { ltabs = ltabs.filter(n => 't:' + n !== key); if (lAct === key) lAct = 's:' + G.L.act; renderTabs(); return; }
+  if (key.startsWith('t:')) {
+    const wasActive = lAct === key;
+    ltabs = ltabs.filter(n => 't:' + n !== key);
+    if (wasActive) {
+      lAct = 's:' + G.L.act;
+      lastData = null;
+      if ($('#dMap')) $('#dMap').hidden = true;
+      if (grids.data && grids.data.clear) grids.data.clear();
+    }
+    renderTabs();
+    return;
+  }
   const id = key.slice(2), arr = G[g].tabs; if (arr.length < 2) return;
   const t = arr.find(x => x.id === id), i = arr.indexOf(t);
   if (t.text.trim() && !(await askConfirm(`Đóng tab "${t.name}"? Nội dung trong tab sẽ mất.`, { title: 'Đóng tab', okText: 'Đóng', danger: true }))) return;
@@ -71,6 +89,7 @@ function setBottomMin(min) {
   LS.set('sqlab_bmin', min ? '1' : '0');
   const b = $('#bToggle');
   if (b) { b.innerHTML = ic(min ? 'up' : 'down'); b.title = min ? 'Mở khung kết quả (Ctrl+J)' : 'Thu gọn khung kết quả (Ctrl+J)'; }
+  if (!min && bTab === 'log' && logDirty) renderHist({ onlyLog: true });
   if (!min && mapShown()) mapView.refresh();
 }
 function toggleBottomPanel() { setBottomMin(!$('#bottom').classList.contains('min')); }
@@ -96,6 +115,7 @@ function showBottom(tab) {
   if (tab === 'erd' && erdView) erdView.render();
   if (tab === 'plan' && typeof EXPLAIN_VIZ !== 'undefined') EXPLAIN_VIZ.render();
   if (tab === 'dag' && typeof PIPELINE !== 'undefined') PIPELINE.renderDag();
+  if (tab === 'log' && logDirty) renderHist({ onlyLog: true });
 }
 const mapShown = () => wasmReady() && ENG.gis && (curLayout === 'split' || curLayout === 'codemap' || (bTab === 'map' && !$('#bMap').hidden));
 const NEED_GIS = 'Bản đồ cần database loại <b>PostgreSQL + PostGIS</b>.<br>Database đang mở chưa hỗ trợ dữ liệu không gian.';
@@ -126,11 +146,32 @@ function activeResult() {
   if (resIdx < 0) return PINNED[-resIdx - 1]?.res || null;
   return RES[resIdx] || null;
 }
+function chipLabelFor(res, i) {
+  const cnt = `${res.values.length}${res.truncated ? '+' : ''}`;
+  const stmts = lastCtx && lastCtx.sql ? splitStatements(lastCtx.sql).map(s => s.text.trim()).filter(Boolean) : [];
+  const resStmts = stmts.filter(t => /^\s*(?:select|with|explain|show|describe|pragma|values|summarize|pivot|table)\b/i.test(blankLit(t)));
+  const src = resStmts[i] || '';
+  if (!src) return { text: `Bảng ${i + 1} (${cnt})`, title: '' };
+  const clean = blankLit(src).replace(/\s+/g, ' ').trim();
+  let tag = '';
+  if (/^explain\b/i.test(clean)) tag = 'EXPLAIN';
+  else if (/^show\b/i.test(clean)) tag = clean.slice(0, 18);
+  else {
+    const fm = /\bfrom\s+("[^"]+"|`[^`]+`|[A-Za-z_]\w*(?:\.\w+)?)/i.exec(clean);
+    if (fm) tag = fm[1].replace(/["`]/g, '').split('.').pop();
+    else if (/\bcount\s*\(/i.test(clean)) tag = 'COUNT';
+    else tag = clean.split(' ')[0].toUpperCase();
+  }
+  return { text: `${tag.slice(0, 20)} (${cnt})`, title: src.slice(0, 320) };
+}
 function paintResult() {
   const r = activeResult();
   const showChips = RES.length > 1 || PINNED.length > 0 || !!r;
   $('#resChips').hidden = !showChips;
-  const resBtns = RES.map((x, i) => `<button data-i="${i}" class="${i === resIdx ? 'on' : ''}">Bảng ${i + 1} (${x.values.length}${x.truncated ? '+' : ''} dòng)</button>`).join('');
+  const resBtns = RES.map((x, i) => {
+    const lb = chipLabelFor(x, i);
+    return `<button data-i="${i}" class="${i === resIdx ? 'on' : ''}"${lb.title ? ` title="${esc(lb.title)}"` : ''}>${esc(lb.text)}</button>`;
+  }).join('');
   const pinBtns = PINNED.map((p, i) => `<button data-i="${-i - 1}" class="pinchip ${resIdx === -i - 1 ? 'on' : ''}" title="Kết quả đã ghim">${ic('pin')}<span>${esc(p.label)}</span><span class="px" data-unpin="${i}" title="Bỏ ghim">×</span></button>`).join('');
   const pinAct = r && resIdx >= 0 ? `<button class="ghost sm pinbtn" data-pin="1" title="Ghim kết quả này để đối chiếu">${ic('pin')}Ghim</button>${PINNED.length ? `<button class="ghost sm" data-diffpin="1" title="So sánh bảng này với kết quả vừa Ghim">⚖️ Diff Pin</button>` : ''}` : '';
   $('#resChips').innerHTML = resBtns + pinBtns + (pinAct ? '<span class="sp"></span>' + pinAct : '');
@@ -141,10 +182,11 @@ function paintResult() {
 }
 function pinCurrentResult() {
   const r = RES[resIdx]; if (!r) return toast('Chưa có kết quả để ghim', 'bad');
-  if (PINNED.length >= 6) PINNED.shift();
+  if (PINNED.length >= 4) PINNED.shift();
   const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
-  PINNED.push({ label: `Ghim ${time} (${r.values.length})`, res: { columns: [...r.columns], values: r.values.map(row => [...row]), truncated: r.truncated, geo: r.geo } });
-  paintResult(); toast('Đã ghim kết quả để đối chiếu', 'ok');
+  PINNED.push({ label: `Ghim ${time} (${r.values.length})`, res: { columns: [...r.columns], values: r.values.slice(), truncated: r.truncated, geo: r.geo } });
+  paintResult();
+  toast(r.values.length > 5000 ? `Đã ghim ${r.values.length} dòng (nhớ bỏ ghim khi xong để nhẹ RAM)` : 'Đã ghim kết quả để đối chiếu', 'ok');
 }
 function unpinResult(idx) {
   PINNED.splice(idx, 1);
@@ -252,24 +294,58 @@ function log(src, sql, ok, msg, ms) {
   if (HIST.length > 300) HIST.length = 300;
   renderHist(); persistHist();
 }
-function renderHist() {
-  const f = $('#hFilter').value.trim().toLowerCase();
-  if (histMode === 'bm') {
-    const list = BOOKMARKS.map((b, i) => ({ b, i })).filter(x => !f || x.b.title.toLowerCase().includes(f) || x.b.sql.toLowerCase().includes(f));
-    $('#histBody').innerHTML = list.length ? list.map(({ b, i }) => `<div class="hi bm" data-bm="${i}" title="Bấm để nạp vào khung ${b.src === 'Script' ? 'Script' : 'Truy vấn'}"><div class="hm"><b>★ ${esc(b.title)}</b><span>${b.kind || ''}</span><button class="icon bmdel" data-bmdel="${i}" title="Xóa mẫu này">${ic('trash')}</button></div><code>${esc(b.sql.replace(/\s+/g, ' ').slice(0, 110))}</code></div>`).join('')
-      : '<p class="empty">Chưa có truy vấn đã lưu. Bấm nút ★ trên thanh công cụ editor để lưu nhanh.</p>';
-  } else {
-    const list = HIST.map((h, i) => ({ h, i })).filter(x => !f || x.h.sql.toLowerCase().includes(f) || x.h.msg.toLowerCase().includes(f));
-    $('#histBody').innerHTML = list.length ? list.slice(0, 150).map(({ h, i }) => {
-      const d = new Date(h.t);
-      return `<div class="hi ${h.ok ? '' : 'bad'}" data-i="${i}" title="Bấm để nạp lại vào khung ${h.src === 'Script' ? 'Script' : 'Truy vấn'}"><div class="hm"><span>${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN')}</span><span>${h.src}</span><span>${h.ms.toFixed(0)} ms</span></div><code>${esc(h.sql.replace(/\s+/g, ' ').slice(0, 110))}</code></div>`;
-    }).join('') : '<p class="empty">Chưa có thao tác nào.</p>';
+function renderHist(opts) {
+  const onlyLog = !!(opts && opts.onlyLog), onlyHist = !!(opts && opts.onlyHist);
+  const sideEl = $('#side'), histEl = $('#sHist');
+  const histVis = !onlyLog && sideEl && histEl && !sideEl.classList.contains('min') && !histEl.hidden;
+  const botEl = $('#bottom');
+  const logVis = !onlyHist && botEl && !botEl.classList.contains('min') && bTab === 'log';
+  if (histVis) {
+    histDirty = false;
+    const f = $('#hFilter').value.trim().toLowerCase();
+    if (histMode === 'bm') {
+      const list = BOOKMARKS.map((b, i) => ({ b, i })).filter(x => !f || x.b.title.toLowerCase().includes(f) || x.b.sql.toLowerCase().includes(f));
+      $('#histBody').innerHTML = list.length ? list.map(({ b, i }) => `<div class="hi bm" data-bm="${i}" title="Bấm để nạp vào khung ${b.src === 'Script' ? 'Script' : 'Truy vấn'}"><div class="hm"><b>★ ${esc(b.title)}</b><span>${b.kind || ''}</span><button class="icon bmdel" data-bmdel="${i}" title="Xóa mẫu này">${ic('trash')}</button></div><code>${esc(b.sql.replace(/\s+/g, ' ').slice(0, 110))}</code></div>`).join('')
+        : '<p class="empty">Chưa có truy vấn đã lưu. Bấm nút ★ trên thanh công cụ editor để lưu nhanh.</p>';
+    } else {
+      const list = HIST.map((h, i) => ({ h, i })).filter(x => !f || x.h.sql.toLowerCase().includes(f) || x.h.msg.toLowerCase().includes(f));
+      $('#histBody').innerHTML = list.length ? list.slice(0, 150).map(({ h, i }) => {
+        const d = new Date(h.t);
+        return `<div class="hi ${h.ok ? '' : 'bad'}" data-i="${i}" title="Bấm để nạp lại vào khung ${h.src === 'Script' ? 'Script' : 'Truy vấn'}"><div class="hm"><span>${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN')}</span><span>${h.src}</span><span>${h.ms.toFixed(0)} ms</span></div><code>${esc(h.sql.replace(/\s+/g, ' ').slice(0, 110))}</code></div>`;
+      }).join('') : '<p class="empty">Chưa có thao tác nào.</p>';
+    }
+  } else if (!onlyLog) {
+    histDirty = true;
   }
-  $('#bLog').innerHTML = HIST.slice(0, 40).map(h => `<div class="lg ${h.ok ? '' : 'bad'}"><div class="m"><span>${new Date(h.t).toLocaleTimeString('vi-VN')}</span><span>${h.src}</span><span>${h.ms.toFixed(1)} ms</span></div><div class="r">${esc(h.msg)}</div><code>${esc(h.sql.slice(0, 300))}</code></div>`).join('') || '<p class="empty">Chưa có thông báo.</p>';
+  if (logVis) {
+    logDirty = false;
+    $('#bLog').innerHTML = HIST.slice(0, 40).map(h => `<div class="lg ${h.ok ? '' : 'bad'}"><div class="m"><span>${new Date(h.t).toLocaleTimeString('vi-VN')}</span><span>${h.src}</span><span>${h.ms.toFixed(1)} ms</span></div><div class="r">${esc(h.msg)}</div><code>${esc(h.sql.slice(0, 300))}</code></div>`).join('') || '<p class="empty">Chưa có thông báo.</p>';
+  } else if (!onlyHist) {
+    logDirty = true;
+  }
 }
 
 /* ---------- chạy SQL ---------- */
-const setRunDisabled = v => { $('#runScript').disabled = $('#runQuery').disabled = $('#explainQ').disabled = $('#runStmtL').disabled = $('#runStmtR').disabled = v; };
+const setRunDisabled = v => {
+  $('#runScript').disabled = $('#runQuery').disabled = $('#explainQ').disabled = $('#runStmtL').disabled = $('#runStmtR').disabled = v;
+  if ($('#stopQuery')) $('#stopQuery').hidden = !(running && ENG && ENG.kind === 'duckdb');
+};
+async function cancelRunningQuery() {
+  if (!running || !ENG || ENG.kind !== 'duckdb') return;
+  runTok++;
+  toast('Đang dừng truy vấn DuckDB & khởi động lại worker...', 'ok');
+  try {
+    await ENG.close();
+    ENG = null;
+    running = false;
+    setRunDisabled(true);
+    await openProject(curProject().id, true);
+    toast('Đã dừng truy vấn & khôi phục DuckDB sạch', 'ok');
+  } catch (e) {
+    running = false; setRunDisabled(!wasmReady());
+    toast('Không dừng được: ' + e.message, 'bad');
+  }
+}
 function runCurrentStmt(ed) {
   if (!ed) return;
   const sql = ed.stmtAtCursor();
@@ -284,10 +360,12 @@ async function run(src, ov = {}) {
   const ed = src === 'Script' ? editors.script : editors.query, sql = ov.sql ?? ed.sql();
   if (!sql) return toast('Chưa có câu lệnh nào để chạy', 'bad');
   const exec = ov.sql ? sql : (metaToSql(sql, ENG.kind) || sql);
+  const myRun = ++runTok;
   running = true; setRunDisabled(true);
   const t0 = performance.now(), atomic = $('#atomic').checked;
   try {
     const r = await ENG.exec(exec, atomic), ms = performance.now() - t0, last = r.results[r.results.length - 1];
+    if (myRun !== runTok) return;
     const parts = [`${r.count} câu lệnh`];
     if (r.changes) parts.push(`${r.changes} dòng bị ảnh hưởng`);
     if (last) parts.push(`${last.values.length}${last.truncated ? '+' : ''} dòng kết quả`);
@@ -297,16 +375,20 @@ async function run(src, ov = {}) {
     setResults(r.results, r.results.length ? '' : msg + '.', '', { sql: exec, src });
     const isPlan = typeof EXPLAIN_VIZ !== 'undefined' && EXPLAIN_VIZ.tryParseExistingExplainResult(exec, last);
     showBottom(isPlan ? 'plan' : (wasmReady() && ENG.gis && r.results.some(x => x.geo) && curLayout !== 'split' ? 'map' : 'res'));
-    if (/\b(create|drop|alter|insert|update|delete|replace|pragma|vacuum|truncate|extension|merge)\b/i.test(exec)) { await refreshSchema(); ENG.markDirty(); }
+    const didWrite = r.changes > 0 || (typeof hasWriteStmt === 'function' ? hasWriteStmt(exec) : /\b(create|drop|alter|insert|update|delete|replace|pragma|vacuum|truncate|extension|merge)\b/i.test(exec));
+    if (didWrite) { await refreshSchema(); ENG.markDirty(); }
     toast(ov.debugLabel ? `CTE "${ov.debugLabel}" trả về ${last ? last.values.length : 0} dòng (${ms.toFixed(1)} ms)` : `Chạy xong trong ${ms.toFixed(1)} ms`, 'ok');
   } catch (e) {
+    if (myRun !== runTok) return;
     const ms = performance.now() - t0;
     const msg = 'Lỗi' + (e.stmtNo > 1 ? ` (câu lệnh thứ ${e.stmtNo})` : '') + ': ' + e.message + (atomic ? '. Đã hoàn tác (ROLLBACK).' : '');
     log(src, sql, false, msg, ms);
     setResults([], msg, 'bad'); $('#binfo').textContent = ''; showBottom('res');
     toast('Có lỗi, xem khung Kết quả', 'bad');
     await refreshSchema();
-  } finally { running = false; setRunDisabled(!wasmReady()); }
+  } finally {
+    if (myRun === runTok) { running = false; setRunDisabled(!wasmReady()); }
+  }
 }
 function runDebugSql(sql, cteName) {
   return run('Query', { sql, debugLabel: cteName });
@@ -329,11 +411,16 @@ async function refreshSchema() {
   try { meta = await ENG.schema(); obj = await ENG.objects(meta); } catch (e) {}
   if (my !== schemaTok) return;
   if (ENG.kind === 'pg' && GISON !== !!ENG.gis) { setLang('pg', !!ENG.gis); setLayout(curLayout); }
-  schema = meta; OBJ = obj;
+  schema = meta; OBJ = obj; schemaVer++;
   NAMES.t = new Set(meta.map(m => m.name.toLowerCase()));
   NAMES.c = new Set(meta.flatMap(m => m.cols.map(c => c.n.toLowerCase())));
   ltabs = ltabs.filter(t => meta.some(m => m.name === t));
-  if (lAct.startsWith('t:') && !ltabs.includes(lAct.slice(2))) lAct = 's:' + G.L.act;
+  if (lAct.startsWith('t:') && !ltabs.includes(lAct.slice(2))) {
+    lAct = 's:' + G.L.act;
+    lastData = null;
+    if ($('#dMap')) $('#dMap').hidden = true;
+    if (grids.data && grids.data.clear) grids.data.clear();
+  }
   renderTree(); renderTabs(); editors.script.paint(); editors.query.paint();
   editors.script.revalidate(); editors.query.revalidate();
   if (typeof EX !== 'undefined') EX.render();
@@ -434,6 +521,15 @@ async function openProject(id, first) {
   }
   busy(false);
   META.cur = p.id; saveMeta(); setLang(ENG.kind, ENG.gis);
+  if (mapView && !ENG.gis && mapView.hasMap && mapView.hasMap()) mapView.destroy();
+  if (typeof clearLangCaches === 'function') clearLangCaches();
+  if (editors.script && editors.script.clearCaches) editors.script.clearCaches();
+  if (editors.query && editors.query.clearCaches) editors.query.clearCaches();
+  lastData = null;
+  if ($('#dMap')) $('#dMap').hidden = true;
+  if (grids.data && grids.data.clear) grids.data.clear();
+  if (grids.res && grids.res.clear) grids.res.clear();
+  schemaVer++;
   try { HIST = (await idb.get('hist:' + p.id)) || []; } catch (e) { HIST = []; }
   loadTabs(p.id); lAct = 's:' + G.L.act; ltabs = [];
   editors.script.load(curTab('L').text); editors.query.load(curTab('R').text);
@@ -443,6 +539,29 @@ async function openProject(id, first) {
   renderProjects(); renderHist(); renderRef();
   if (typeof EX !== 'undefined') await EX.loadProject(p.id);
   setLayout(curLayout); await refreshSchema();
+}
+async function recycleEngine() {
+  if (!wasmReady()) return toast('Engine đang khởi động, chờ chút...');
+  if (running) return toast('Đang chạy truy vấn, chờ xong rồi giải phóng RAM');
+  const p = curProject();
+  if (PINNED.length && !(await askConfirm(`Khởi động lại engine "${p.name}" để giải phóng RAM? (${PINNED.length} kết quả đã ghim cũng sẽ được dọn sạch; bảng & code đã lưu vẫn giữ nguyên.)`, { title: 'Giải phóng RAM', okText: 'Giải phóng ngay' }))) return;
+  busy(true, 'Đang lưu & giải phóng bộ nhớ engine...');
+  try {
+    await ENG.flush();
+    flushTabs();
+    clearTimeout(histTimer);
+    try { await idb.set('hist:' + META.cur, HIST); } catch (e) {}
+    if (mapView && mapView.hasMap && mapView.hasMap()) mapView.destroy();
+    RES = []; PINNED = []; lastData = null;
+    if (grids.res && grids.res.clear) grids.res.clear();
+    if (grids.data && grids.data.clear) grids.data.clear();
+    if (typeof clearLangCaches === 'function') clearLangCaches();
+    await openProject(p.id, true);
+    toast('Đã giải phóng RAM & khởi động lại engine sạch', 'ok');
+  } catch (e) {
+    busy(false);
+    toast('Không giải phóng được: ' + e.message, 'bad');
+  }
 }
 async function addProject(name, opts = {}) {
   const id = newId(), proj = { id, name, engine: opts.engine || 'sqlite', postgis: !!opts.postgis };

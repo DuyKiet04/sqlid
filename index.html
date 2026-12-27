@@ -8,7 +8,7 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffe066%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff9a3c%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22b%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%232563eb%22/%3E%3Cstop offset=%221%22 stop-color=%22%230f2f66%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22url%28%23b%29%22/%3E%3Cellipse cx=%2230%22 cy=%2218%22 rx=%2215%22 ry=%226%22 fill=%22url%28%23a%29%22/%3E%3Cpath d=%22M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z%22 fill=%22%23ff4d6d%22 stroke=%22%23fff%22 stroke-width=%222.4%22/%3E%3Ccircle cx=%2246%22 cy=%2243.5%22 r=%222.8%22 fill=%22%23fff%22/%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=12" />
   </head>
   <body>
     <header class="top">
@@ -111,20 +111,11 @@
           data-ic="book"
         ></button>
       </div>
-      <label
-        class="chk"
-        title="Mỗi lần chạy được bọc trong giao dịch, lỗi giữa chừng sẽ tự ROLLBACK"
-        ><input type="checkbox" id="atomic" checked /> Giao dịch an toàn</label
-      >
       <div class="hright">
-        <button id="btnLearn" class="hbtn" data-ic="bulb" title="Sổ tay Kiến thức & Thực hành SQL / PostgreSQL Data Engineer (F2)">Kiến thức</button>
+        <button id="btnPractice" class="hbtn" data-ic="plan" title="Lộ trình luyện tập PostgreSQL 11 Level kiểu LeetCode (F3)">Lộ trình</button>
+        <button id="btnLearn" class="hbtn" data-ic="bulb" title="Sổ tay Kiến thức & Thực hành SQL / PostgreSQL / PostGIS (F2)">Kiến thức</button>
         <button id="btnEx" class="hbtn" data-ic="book" title="Mở cửa sổ nổi Đề bài (Alt+Q)">Đề bài</button>
-        <button id="btnSample" class="hbtn" data-ic="spark" title="Nạp bộ dữ liệu mẫu để thực hành ngay">Mẫu</button>
-        <button id="btnCsv" class="hbtn" data-ic="upload" title="Nhập file CSV thành bảng mới">CSV</button>
-        <button id="btnShare" class="hbtn" data-ic="share">Chia sẻ</button>
-        <button id="btnBackup" class="hbtn accent" data-ic="cloud">
-          Sao lưu
-        </button>
+        <button id="btnDataMenu" class="hbtn accent" data-ic="db" title="Dữ liệu mẫu, nhập CSV/GeoJSON, chia sẻ, sao lưu &amp; Giao dịch an toàn">Dữ liệu ▾</button>
         <button
           id="btnFx"
           class="hbtn icon"
@@ -318,6 +309,14 @@
               <button id="runQuery" class="primary sm" disabled data-ic="play">
                 Chạy truy vấn</button
               ><button
+                id="stopQuery"
+                class="ghost sm danger"
+                hidden
+                data-ic="x"
+                title="Dừng truy vấn đang chạy (DuckDB Web Worker)"
+              >
+                Dừng</button
+              ><button
                 id="runStmtR"
                 class="ghost sm"
                 disabled
@@ -486,6 +485,21 @@
           title="Đổi hiệu ứng gõ chữ &amp; rê chuột"
         >
           FX
+        </button>
+        <button
+          id="sbEco"
+          class="sb-item"
+          title="Chế độ tiết kiệm CPU/GPU: tắt sạch hiệu ứng &amp; giảm hoạt ảnh"
+        >
+          Eco
+        </button>
+        <button
+          id="sbRam"
+          class="sb-item"
+          data-ic="refresh"
+          title="Giải phóng RAM (lưu &amp; khởi động lại engine WASM sạch)"
+        >
+          RAM
         </button>
         <button
           id="sbTimer"
@@ -661,6 +675,10 @@
             <td>Mở Giáo trình &amp; Ôn tập kiến thức SQL / Data Engineer</td>
           </tr>
           <tr>
+            <td><kbd>F3</kbd></td>
+            <td>Mở Lộ trình luyện tập PostgreSQL 11 Level (kiểu LeetCode)</td>
+          </tr>
+          <tr>
             <td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td>
             <td>Chạy (đoạn bôi đen hoặc cả tab)</td>
           </tr>
@@ -759,7 +777,9 @@
             <option value="school">Mẫu: Quản lý Sinh viên (4 bảng)</option>
             <option value="shop">Mẫu: Bán hàng &amp; Doanh thu (4 bảng)</option>
             <option value="de_lab">Mẫu: Data Engineer Lab (Events, SCD2, JSON)</option>
+            <option value="pg_roadmap">Mẫu: PG Roadmap 11 Level (12 bảng chuẩn)</option>
             <option value="hcm_gis">Mẫu: Địa điểm TP.HCM (PostGIS)</option>
+            <option value="gis_logistics">Mẫu: Logistics TP.HCM (PostGIS Thực chiến)</option>
           </select></label
         >
         <p id="npNote" class="hint">Nhẹ, chạy ngay, không cần mạng.</p>
@@ -851,18 +871,18 @@
     <div id="csvModal" class="modal" hidden>
       <div class="mbox wide" role="dialog" aria-modal="true" aria-label="Nhập file CSV">
         <div class="mhead">
-          <h3>Nhập CSV / Excel (.xlsx) / Parquet / JSON thành bảng</h3>
+          <h3>Nhập CSV / Excel (.xlsx) / Parquet / JSON / GeoJSON thành bảng</h3>
           <button class="icon mclose" data-ic="x" title="Đóng"></button>
         </div>
         <div class="row">
-          <button id="csvPick" class="primary" data-ic="upload">Chọn file (.csv, .xlsx, .parquet, .json)</button>
+          <button id="csvPick" class="primary" data-ic="upload">Chọn file (.csv, .xlsx, .parquet, .json, .geojson)</button>
           <label class="hint">Tên bảng <input id="csvTable" value="du_lieu_csv" style="width:160px;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:4px 8px"></label>
           <label class="hint">Ngăn cách <select id="csvDelim" style="background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:4px 6px"><option value="auto">Tự nhận diện</option><option value=",">Dấu phẩy (,)</option><option value=";">Chấm phẩy (;)</option><option value="tab">Tab</option></select></label>
           <label class="chk" style="color:var(--text)"><input type="checkbox" id="csvHeader" checked> Dòng đầu là tên cột</label>
         </div>
         <textarea id="csvPaste" rows="4" placeholder="Hoặc dán nội dung CSV vào đây..." style="margin-top:8px"></textarea>
         <div id="csvPreview" class="vbody" style="max-height:36vh"></div>
-        <input type="file" id="csvFile" accept=".csv,.tsv,.txt,.json,.xlsx,.parquet" hidden>
+        <input type="file" id="csvFile" accept=".csv,.tsv,.txt,.json,.geojson,.xlsx,.parquet" hidden>
         <div class="row" style="justify-content:flex-end">
           <button class="mclose">Hủy</button>
           <button id="csvOk" class="primary" disabled>Nhập vào database</button>
@@ -880,7 +900,10 @@
           <button data-sample="school"><b>Quản lý Sinh viên &amp; Môn học</b><small>4 bảng có PK/FK (khoa, sinh_vien, mon_hoc, dang_ky) · hợp thử JOIN, ERD</small></button>
           <button data-sample="shop"><b>Bán hàng &amp; Doanh thu</b><small>4 bảng (khach_hang, san_pham, don_hang, chi_tiet_don) · hợp thử Biểu đồ, DuckDB</small></button>
           <button data-sample="de_lab"><b>Data Engineer Lab (Events, JSON, SCD Type 2)</b><small>4 bảng thực chiến (de_users, de_orders, de_events, de_dim_customer_scd) · luyện CTE, Window, Dedup, Funnel, JSONB</small></button>
+          <button data-sample="pg_roadmap"><b>PG Roadmap 11 Level (12 bảng chuẩn)</b><small>Dùng xuyên suốt Lộ trình PostgreSQL 11 Level kiểu LeetCode (departments, employees, customers, products, orders, order_items, raw_orders_dirty...)</small></button>
           <button data-sample="hcm_gis"><b>Địa điểm &amp; Quận TP.HCM (PostGIS)</b><small>Dữ liệu điểm &amp; đa giác tọa độ 4326 · vẽ trực tiếp lên Bản đồ Leaflet</small></button>
+          <button data-sample="gis_logistics"><b>Logistics TP.HCM (PostGIS Thực chiến)</b><small>5 bảng (kho_hang, vung_giao có cả polygon lỗi, tuyen_duong, diem_giao, 2.000 gps_shipper + GiST Index)</small></button>
+          <button data-sample="gis_roadmap"><b>GIS Roadmap 11 Level (7 bảng PostGIS chuẩn)</b><small>Dùng xuyên suốt Lộ trình PostGIS 11 Level (wards, roads, facilities, flood_zones, 3.000 delivery_pings, raw_poi_dirty...)</small></button>
         </div>
       </div>
     </div>
@@ -930,45 +953,66 @@
         <div class="ex-lightbox"><img id="exImgEl" alt="Ảnh đề bài phóng to"></div>
       </div>
     </div>
-    <div id="learnModal" class="modal" hidden>
+    <div id="learnModal" class="modal app-full lr-modal" hidden>
       <div
         class="mbox lr-box"
         role="dialog"
         aria-modal="true"
         aria-label="Học & Ôn tập Kiến thức SQL Data Engineer"
       >
-        <div class="lr-top">
-          <div class="lr-title-wrap">
-            <h3>Giáo trình &amp; Ôn tập SQL (Data Engineer)</h3>
-            <div class="lr-top-acts">
-              <button id="lrDeLabTop" class="sm" data-ic="spark" title="Nạp 4 bảng mẫu thực hành Data Engineer (Users, Orders, Events JSON, SCD2)">Nạp DE Lab</button>
-              <button id="lrClose" class="icon mclose" data-ic="x" title="Đóng (Esc)"></button>
+        <header class="fs-head lr-top">
+          <div class="fs-left">
+            <button id="lrSideToggle" class="icon" data-ic="side" title="Thu gọn / mở thanh bên"></button>
+            <div class="fs-brand">
+              <svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1e40af"/><ellipse cx="30" cy="18" rx="15" ry="6" fill="#ffd166"/><path d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z" fill="#ff4d6d" stroke="#fff" stroke-width="2.4"/></svg>
+              <span>SQLab</span>
             </div>
+            <nav class="fs-nav" aria-label="Điều hướng SQLab">
+              <button type="button" id="lrGoStudio" title="Về trang chủ SQL Studio">SQL Studio</button>
+              <button type="button" id="lrGoPractice" title="Mở Lộ trình 11 Level (F3)">Lộ trình</button>
+              <button type="button" class="on" aria-current="page">Kiến thức</button>
+            </nav>
           </div>
-          <div class="lr-bar">
-            <div class="lr-tracks" id="lrTracks"></div>
-            <div class="lr-filters">
-              <input id="lrSearch" placeholder="Tìm: window, jsonb, scd2, join, upsert..." aria-label="Tìm kiến thức" />
-              <select id="lrLvl" aria-label="Lọc mức độ">
-                <option value="ALL">Mọi mức độ</option>
-                <option value="Cơ bản">Cơ bản</option>
-                <option value="Trung cấp">Trung cấp</option>
-                <option value="Data Engineer">Data Engineer</option>
-              </select>
-            </div>
+          <div class="fs-center lr-filters">
+            <input id="lrSearch" placeholder="Tìm bài học: select, where, join, cte, window, jsonb, index..." aria-label="Tìm kiến thức" />
+            <select id="lrLvl" aria-label="Lọc mức độ">
+              <option value="ALL">Mọi mức độ</option>
+              <option value="Cơ bản">Cơ bản</option>
+              <option value="Trung cấp">Trung cấp</option>
+              <option value="Nâng cao">Nâng cao</option>
+            </select>
           </div>
-        </div>
+          <div class="fs-right lr-top-acts">
+            <button id="lrSampleTop" class="sm" data-ic="spark" title="Nạp bộ dữ liệu thực hành chuẩn (pg_roadmap hoặc gis_roadmap)">⚡ Nạp pg_roadmap</button>
+            <button id="lrClose" class="icon mclose" data-ic="x" title="Đóng về SQL Studio (Esc)"></button>
+          </div>
+        </header>
         <div class="lr-split">
-          <aside class="lr-nav" id="lrNav"></aside>
+          <aside class="lr-side" id="lrSide">
+            <div class="fs-shead"><span>Giáo trình ôn tập</span></div>
+            <div class="lr-tracks" id="lrTracks"></div>
+            <div class="lr-nav" id="lrNav"></div>
+          </aside>
           <main class="lr-body" id="lrBody"></main>
         </div>
       </div>
+    </div>
+    <div id="practiceModal" class="modal app-full ph-modal" hidden>
+      <div id="phRoot" class="ph-shell" role="dialog" aria-modal="true" aria-label="Lộ trình PostgreSQL 11 Level kiểu LeetCode"></div>
     </div>
     <div id="busy" class="modal busy" hidden>
       <div class="mbox small">
         <div class="spin"></div>
         <p id="busyText"></p>
       </div>
+    </div>
+    <div id="dataPop" class="datapop" hidden>
+      <button id="btnSample" data-ic="spark" title="Nạp bộ dữ liệu mẫu để thực hành ngay">Dữ liệu mẫu...</button>
+      <button id="btnCsv" data-ic="upload" title="Nhập file CSV, XLSX, Parquet, JSON, GeoJSON thành bảng mới">Nhập CSV / GeoJSON / XLSX...</button>
+      <button id="btnShare" data-ic="share">Chia sẻ code...</button>
+      <button id="btnBackup" data-ic="cloud">Sao lưu &amp; Khôi phục...</button>
+      <hr>
+      <label class="chk" title="Mỗi lần chạy được bọc trong giao dịch, lỗi giữa chừng sẽ tự ROLLBACK"><input type="checkbox" id="atomic" checked> Giao dịch an toàn (Auto ROLLBACK)</label>
     </div>
     <div id="themePop" class="themepop" hidden></div>
     <div id="fxPop" class="themepop fxpop" hidden></div>
@@ -979,8 +1023,9 @@
     <script src="util.js"></script>
     <script src="sql-lang.js"></script>
     <script src="learn.js"></script>
-    <script src="learn-data.js"></script>
-    <script src="learn-ui.js"></script>
+    <script src="learn-ui.js?v=12"></script>
+    <script src="roadmap-index.js?v=12"></script>
+    <script src="practice-hub.js?v=12"></script>
     <script src="explain-viz.js"></script>
     <script src="de-studio.js"></script>
     <script src="pipeline-lab.js"></script>
@@ -994,7 +1039,7 @@
     <script src="pg-engine.js"></script>
     <script src="duck-engine.js"></script>
     <script src="mysql-engine.js"></script>
-    <script src="samples.js"></script>
+    <script src="samples.js?v=12"></script>
     <script src="fx.js"></script>
     <script src="exercise.js"></script>
     <script src="app.js"></script>

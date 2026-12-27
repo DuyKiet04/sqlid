@@ -34,16 +34,30 @@ const FX = (() => {
     mouse: LS.get('sqlab_fx_mouse', reduced ? 'off' : 'spotlight'),
     level: LS.get('sqlab_fx_level', 'soft'),
     combo: LS.get('sqlab_fx_combo', '1') === '1',
-    caretGlow: LS.get('sqlab_fx_caret', '1') === '1'
+    caretGlow: LS.get('sqlab_fx_caret', '1') === '1',
+    eco: LS.get('sqlab_fx_eco', '0') === '1'
   };
 
   let cv = null, ctx = null, raf = 0, comboEl = null, comboTimer = 0, comboCount = 0;
-  let mx = -999, my = -999, lastMx = -999, lastMy = -999, pal = ['#3794ff', '#4ec9b0', '#dcdcaa', '#ce9178', '#c586c0'];
+  let mx = -999, my = -999, lastMx = -999, lastMy = -999, lastMoveTs = 0, mouseBound = false;
+  let pal = ['#3794ff', '#4ec9b0', '#dcdcaa', '#ce9178', '#c586c0'];
   const parts = [], rings = [], trail = [], net = [], bolts = [], beams = [], mag = [];
   const GLYPHS = ['*', ';', 'λ', '◈', '0', '1', '✦', '→', '∑', 'π'];
 
   const mult = () => cfg.level === 'vivid' ? 1.5 : cfg.level === 'mid' ? 1.0 : 0.65;
   const alphaScale = () => cfg.level === 'vivid' ? 0.95 : cfg.level === 'mid' ? 0.72 : 0.48;
+  const hasActiveCanvas = () => !cfg.eco && (cfg.typing !== 'off' || cfg.mouse !== 'off');
+  const hasLiveItems = () => parts.length || rings.length || trail.length || bolts.length || beams.length;
+
+  function clearFxState() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    parts.length = rings.length = trail.length = bolts.length = beams.length = 0;
+    net.length = mag.length = 0;
+    mx = my = lastMx = lastMy = -999;
+    clearTimeout(comboTimer);
+    comboCount = 0;
+    if (comboEl) comboEl.hidden = true;
+  }
 
   function refreshPalette() {
     try {
@@ -56,12 +70,39 @@ const FX = (() => {
 
   function resize() {
     if (!cv) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!hasActiveCanvas()) {
+      cv.hidden = true;
+      if (cv.width || cv.height) { cv.width = 0; cv.height = 0; }
+      cv.style.width = '0px';
+      cv.style.height = '0px';
+      return;
+    }
+    cv.hidden = false;
+    const dpr = cfg.level === 'soft' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     cv.width = Math.floor(innerWidth * dpr);
     cv.height = Math.floor(innerHeight * dpr);
     cv.style.width = innerWidth + 'px';
     cv.style.height = innerHeight + 'px';
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function clearCanvas() {
+    if (cv && ctx && cv.width && cv.height) ctx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  function syncListeners() {
+    const wantMouse = !cfg.eco && cfg.mouse !== 'off';
+    if (wantMouse && !mouseBound) {
+      document.addEventListener('mousemove', handleMouseMove, { passive: true });
+      document.addEventListener('mousedown', handleMouseDown, { passive: true });
+      document.addEventListener('mouseleave', handleMouseLeave);
+      mouseBound = true;
+    } else if (!wantMouse && mouseBound) {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mouseleave', handleMouseLeave);
+      mouseBound = false;
+    }
   }
 
   function ensureNet() {
@@ -78,6 +119,7 @@ const FX = (() => {
   }
 
   function ensureLoop() {
+    if (document.hidden || !hasActiveCanvas()) return;
     if (!raf) raf = requestAnimationFrame(tick);
   }
 
@@ -89,8 +131,8 @@ const FX = (() => {
   }
 
   function burstAt(x, y, ch) {
-    if (cfg.typing === 'off' || !cv) {
-      if (cfg.combo && cfg.typing !== 'off') bumpCombo(x, y);
+    if (cfg.eco || cfg.typing === 'off' || !cv || document.hidden) {
+      if (!cfg.eco && cfg.combo && cfg.typing !== 'off') bumpCombo(x, y);
       return;
     }
     if (cfg.combo) bumpCombo(x, y);
@@ -163,9 +205,15 @@ const FX = (() => {
     if (comboCount >= 3) {
       comboEl.hidden = false;
       comboEl.innerHTML = `<b>${comboCount}×</b><span>COMBO</span>`;
-      comboEl.classList.remove('pop');
-      void comboEl.offsetWidth;
-      comboEl.classList.add('pop');
+      if (typeof comboEl.animate === 'function') {
+        comboEl.animate(
+          [{ transform: 'scale(.82)' }, { transform: 'scale(1.12)', offset: 0.6 }, { transform: 'scale(1)' }],
+          { duration: 160, easing: 'ease' }
+        );
+      } else {
+        comboEl.classList.remove('pop');
+        comboEl.classList.add('pop');
+      }
       if (x && y) {
         comboEl.style.left = clamp(x + 18, 12, innerWidth - 110) + 'px';
         comboEl.style.top = clamp(y - 34, 48, innerHeight - 54) + 'px';
@@ -177,13 +225,18 @@ const FX = (() => {
     }, 1500);
   }
 
+  function handleMouseMove(e) { onMouseMove(e.clientX, e.clientY); }
+  function handleMouseDown(e) { onMouseClick(e.clientX, e.clientY); }
+  function handleMouseLeave() {
+    mx = my = -999;
+    if (!hasLiveItems()) clearCanvas();
+  }
+
   function onMouseMove(x, y) {
-    mx = x; my = y;
+    mx = x; my = y; lastMoveTs = performance.now();
     const k = cfg.mouse;
-    if (k === 'off' || !cv) return;
-    if (k === 'spotlight') {
-      document.documentElement.style.setProperty('--mx', x + 'px');
-      document.documentElement.style.setProperty('--my', y + 'px');
+    if (cfg.eco || k === 'off' || !cv || document.hidden) return;
+    if (k === 'spotlight' || k === 'aurora') {
       ensureLoop(); return;
     }
     const dx = x - lastMx, dy = y - lastMy, dist = Math.hypot(dx, dy);
@@ -202,8 +255,6 @@ const FX = (() => {
       addPart({ t: 'bubble', x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 0.6, vy: -0.7 - Math.random() * 0.9, g: -0.01, r: 3 + Math.random() * 5, life: 1, dec: 0.018, col: pickCol() });
     } else if (k === 'network') {
       ensureNet();
-    } else if (k === 'aurora') {
-      ensureLoop(); return;
     } else if (k === 'magnetic') {
       if (!mag.length) {
         for (let i = 0; i < 12; i++) mag.push({ ang: (Math.PI * 2 * i) / 12, dist: 14 + (i % 3) * 8, sp: 0.06 + (i % 4) * 0.02, r: 1.6 + (i % 2) * 0.8, col: pal[i % pal.length] });
@@ -213,10 +264,12 @@ const FX = (() => {
   }
 
   function onMouseClick(x, y) {
-    if (cfg.mouse === 'ripple' && cv) {
+    if (cfg.eco || document.hidden || !cv) return;
+    lastMoveTs = performance.now();
+    if (cfg.mouse === 'ripple') {
       rings.push({ x, y, r: 3, max: 38 * mult(), life: 1, dec: 0.032, col: pal[0] });
       ensureLoop();
-    } else if (cfg.mouse === 'stardust' && cv) {
+    } else if (cfg.mouse === 'stardust') {
       for (let i = 0; i < 6; i++) {
         const a = Math.random() * Math.PI * 2;
         addPart({ t: 'star', x, y, vx: Math.cos(a) * 1.8, vy: Math.sin(a) * 1.8, g: 0.04, r: 2.2, life: 1, dec: 0.035, col: pickCol() });
@@ -227,7 +280,7 @@ const FX = (() => {
 
   function tick() {
     raf = 0;
-    if (!ctx) return;
+    if (!ctx || document.hidden || !hasActiveCanvas()) return;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     const aScale = alphaScale();
 
@@ -386,7 +439,8 @@ const FX = (() => {
       ctx.restore();
     }
 
-    if (parts.length || rings.length || trail.length || bolts.length || beams.length || cfg.mouse === 'network' || (cfg.mouse === 'magnetic' && mx >= 0)) {
+    const ambientActive = (cfg.mouse === 'network' || (cfg.mouse === 'magnetic' && mx >= 0)) && (performance.now() - lastMoveTs < 3000);
+    if (!document.hidden && (hasLiveItems() || ambientActive)) {
       raf = requestAnimationFrame(tick);
     }
   }
@@ -404,36 +458,89 @@ const FX = (() => {
       `<button class="${id === cur ? 'on' : ''}" data-${attr}="${id}" title="${esc(desc)}"><span>${esc(name)}</span></button>`
     ).join('');
     pop.innerHTML =
-      '<h4>Hiệu ứng giao diện (VS Code FX)</h4>' +
-      '<div class="tgrp">Khi gõ chữ (Power Mode)</div><div class="fx-grid">' + mk(TYPING_FX, cfg.typing, 'ft') + '</div>' +
-      '<div class="tgrp">Khi rê chuột / Click</div><div class="fx-grid">' + mk(MOUSE_FX, cfg.mouse, 'fm') + '</div>' +
+      '<div class="fx-head"><h4>Hiệu ứng giao diện (VS Code FX)</h4><button type="button" id="fxEco" class="sm' + (cfg.eco ? ' on' : '') + '" title="Tắt sạch hiệu ứng & giảm hoạt ảnh để nhẹ máy">🍃 Eco</button></div>' +
+      '<div class="tgrp">Khi gõ chữ (Power Mode)</div><div class="fx-grid">' + mk(TYPING_FX, cfg.eco ? 'off' : cfg.typing, 'ft') + '</div>' +
+      '<div class="tgrp">Khi rê chuột / Click</div><div class="fx-grid">' + mk(MOUSE_FX, cfg.eco ? 'off' : cfg.mouse, 'fm') + '</div>' +
       '<div class="fx-opts">' +
         '<label class="hint">Mức độ <select id="fxLevel"><option value="soft">Dịu nhẹ</option><option value="mid">Vừa</option><option value="vivid">Rực rỡ</option></select></label>' +
         '<label class="chk" style="color:var(--text)"><input type="checkbox" id="fxCombo"> Combo</label>' +
         '<label class="chk" style="color:var(--text)"><input type="checkbox" id="fxCaret"> Dòng sáng</label>' +
       '</div>';
     $('#fxLevel', pop).value = cfg.level;
-    $('#fxCombo', pop).checked = cfg.combo;
-    $('#fxCaret', pop).checked = cfg.caretGlow;
+    $('#fxCombo', pop).checked = !cfg.eco && cfg.combo;
+    $('#fxCaret', pop).checked = !cfg.eco && cfg.caretGlow;
   }
 
-  function setTyping(t) { cfg.typing = t; LS.set('sqlab_fx_type', t); renderPop(); syncSb(); }
+  function applyBodyClasses() {
+    document.body.classList.toggle('eco-mode', cfg.eco);
+    document.body.classList.toggle('fx-spot', !cfg.eco && cfg.mouse === 'spotlight');
+    document.body.classList.toggle('fx-caret', !cfg.eco && cfg.caretGlow);
+  }
+  function syncRuntime() {
+    applyBodyClasses();
+    if (!hasActiveCanvas()) clearFxState();
+    resize();
+    syncListeners();
+    renderPop();
+    syncSb();
+  }
+  function setEco(on) {
+    const next = !!on;
+    if (next && !cfg.eco) {
+      LS.set('sqlab_fx_prev', JSON.stringify({ typing: cfg.typing, mouse: cfg.mouse, combo: cfg.combo, caretGlow: cfg.caretGlow }));
+    } else if (!next && cfg.eco) {
+      try {
+        const prev = JSON.parse(LS.get('sqlab_fx_prev', 'null'));
+        if (prev) {
+          cfg.typing = prev.typing || 'sparks';
+          cfg.mouse = prev.mouse || 'spotlight';
+          cfg.combo = prev.combo !== false;
+          cfg.caretGlow = prev.caretGlow !== false;
+          LS.set('sqlab_fx_type', cfg.typing);
+          LS.set('sqlab_fx_mouse', cfg.mouse);
+          LS.set('sqlab_fx_combo', cfg.combo ? '1' : '0');
+          LS.set('sqlab_fx_caret', cfg.caretGlow ? '1' : '0');
+        }
+      } catch (e) {}
+    }
+    cfg.eco = next;
+    LS.set('sqlab_fx_eco', next ? '1' : '0');
+    syncRuntime();
+    if (!next && (cfg.mouse === 'network' || cfg.mouse === 'magnetic')) { lastMoveTs = performance.now(); ensureLoop(); }
+  }
+  function toggleEco() { setEco(!cfg.eco); }
+  function exitEcoIfManual() {
+    if (!cfg.eco) return;
+    cfg.eco = false;
+    LS.set('sqlab_fx_eco', '0');
+  }
+  function setTyping(t) { if (t !== 'off') exitEcoIfManual(); cfg.typing = t; LS.set('sqlab_fx_type', t); syncRuntime(); }
   function setMouse(m) {
+    if (m !== 'off') exitEcoIfManual();
     cfg.mouse = m; LS.set('sqlab_fx_mouse', m);
-    document.body.classList.toggle('fx-spot', m === 'spotlight');
     if (m !== 'network') net.length = 0;
     if (m !== 'magnetic') mag.length = 0;
-    if (m === 'network' || m === 'magnetic') ensureLoop();
-    renderPop(); syncSb();
+    syncRuntime();
+    if (!cfg.eco && (m === 'network' || m === 'magnetic')) { lastMoveTs = performance.now(); ensureLoop(); }
   }
-  function setLevel(l) { cfg.level = l; LS.set('sqlab_fx_level', l); renderPop(); }
-  function setCombo(v) { cfg.combo = !!v; LS.set('sqlab_fx_combo', v ? '1' : '0'); if (!v && comboEl) comboEl.hidden = true; renderPop(); }
-  function setCaretGlow(v) { cfg.caretGlow = !!v; LS.set('sqlab_fx_caret', v ? '1' : '0'); document.body.classList.toggle('fx-caret', cfg.caretGlow); renderPop(); }
+  function setLevel(l) { cfg.level = l; LS.set('sqlab_fx_level', l); resize(); renderPop(); }
+  function setCombo(v) { if (v) exitEcoIfManual(); cfg.combo = !!v; LS.set('sqlab_fx_combo', v ? '1' : '0'); if (!v && comboEl) comboEl.hidden = true; syncRuntime(); }
+  function setCaretGlow(v) { if (v) exitEcoIfManual(); cfg.caretGlow = !!v; LS.set('sqlab_fx_caret', v ? '1' : '0'); syncRuntime(); }
   function syncSb() {
-    const el = $('#sbFx'); if (!el) return;
-    const t = TYPING_FX.find(x => x[0] === cfg.typing)?.[1] || 'Tắt';
-    const m = MOUSE_FX.find(x => x[0] === cfg.mouse)?.[1] || 'Tắt';
-    el.textContent = `FX: ${t === 'Tắt' && m === 'Tắt' ? 'Tắt' : (t !== 'Tắt' ? t : m)}`;
+    const el = $('#sbFx');
+    if (el) {
+      if (cfg.eco) el.textContent = 'FX: Eco';
+      else {
+        const t = TYPING_FX.find(x => x[0] === cfg.typing)?.[1] || 'Tắt';
+        const m = MOUSE_FX.find(x => x[0] === cfg.mouse)?.[1] || 'Tắt';
+        el.textContent = `FX: ${t === 'Tắt' && m === 'Tắt' ? 'Tắt' : (t !== 'Tắt' ? t : m)}`;
+      }
+    }
+    const ecoBtn = $('#sbEco');
+    if (ecoBtn) {
+      ecoBtn.classList.toggle('on', cfg.eco);
+      ecoBtn.textContent = cfg.eco ? 'Eco: Bật' : 'Eco';
+    }
   }
 
   function init() {
@@ -448,22 +555,23 @@ const FX = (() => {
     comboEl.hidden = true;
     document.body.appendChild(comboEl);
 
-    resize();
     refreshPalette();
     window.addEventListener('resize', resize);
-    document.addEventListener('mousemove', e => onMouseMove(e.clientX, e.clientY), { passive: true });
-    document.addEventListener('mousedown', e => onMouseClick(e.clientX, e.clientY), { passive: true });
-    document.addEventListener('mouseleave', () => { mx = my = -999; });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      } else if (hasActiveCanvas() && hasLiveItems()) {
+        ensureLoop();
+      }
+    });
 
-    document.body.classList.toggle('fx-spot', cfg.mouse === 'spotlight');
-    document.body.classList.toggle('fx-caret', cfg.caretGlow);
-    renderPop();
-    syncSb();
-    if (cfg.mouse === 'network') ensureLoop();
+    syncRuntime();
+    if (!cfg.eco && cfg.mouse === 'network') { lastMoveTs = performance.now(); ensureLoop(); }
 
     const pop = $('#fxPop');
     if (pop) {
       pop.addEventListener('click', e => {
+        if (e.target.closest('#fxEco')) { toggleEco(); return; }
         const bt = e.target.closest('[data-ft]'); if (bt) { setTyping(bt.dataset.ft); return; }
         const bm = e.target.closest('[data-fm]'); if (bm) { setMouse(bm.dataset.fm); return; }
       });
@@ -475,5 +583,5 @@ const FX = (() => {
     }
   }
 
-  return { init, burstAt, refreshPalette, setTyping, setMouse, setLevel, setCombo, setCaretGlow, getConfig: () => ({ ...cfg }) };
+  return { init, burstAt, refreshPalette, setTyping, setMouse, setLevel, setCombo, setCaretGlow, setEco, toggleEco, isEco: () => cfg.eco, getConfig: () => ({ ...cfg }) };
 })();

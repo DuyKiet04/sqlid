@@ -45,10 +45,19 @@ const SNIPS_GIS = [
   { label: 'sgeom', detail: 'snippet: INSERT điểm', ins: "INSERT INTO $0 (ten, geom) VALUES ('A', ST_SetSRID(ST_MakePoint(106.70, 10.78), 4326));" },
   { label: 'sdist', detail: 'snippet: tìm theo khoảng cách', ins: 'SELECT ten, ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(106.70, 10.78), 4326)::geography) AS met\nFROM $0\nORDER BY met;' }
 ];
-let KW_LIST = [], KW = new Set(), FUNCS = [], FN = new Set(), SNIPS = [], KWUP = [];
+let KW_LIST = [], KW = new Set(), FUNCS = [], FN = new Set(), SNIPS = [], KWUP = [], LANG_VER = 0;
+const _blankCache = [{ k: '', v: '' }, { k: '', v: '' }];
+const _splitCache = [{ k: '', v: null }, { k: '', v: null }];
+let _blankSlot = 0, _splitSlot = 0;
+function clearLangCaches() {
+  _blankCache[0] = { k: '', v: '' }; _blankCache[1] = { k: '', v: '' };
+  _splitCache[0] = { k: '', v: null }; _splitCache[1] = { k: '', v: null };
+}
 function setLang(kind, gis) {
   LANG_KIND = kind || 'sqlite';
   PGMODE = LANG_KIND === 'pg'; GISON = !!gis;
+  LANG_VER++;
+  clearLangCaches();
   KW_LIST = LANG_KIND === 'pg' ? KW_BASE.concat(KW_PGX)
     : LANG_KIND === 'duckdb' ? KW_BASE.concat(KW_DUCK)
     : LANG_KIND === 'mysql' ? KW_BASE.concat(KW_MYSQL)
@@ -88,11 +97,31 @@ function hl(s) {
 
 /* thay chú thích và chuỗi '...' bằng khoảng trắng (giữ nguyên độ dài và xuống dòng) */
 function blankLit(t) {
-  if (PGMODE) t = t.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, m => m.replace(/[^\n]/g, ' '));
-  return t.replace(/--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*(?:'|$)/g, m => m.replace(/[^\n]/g, ' '));
+  if (!t) return '';
+  const useCache = t.length >= 100 && t.length <= 200000;
+  const key = useCache ? (PGMODE ? '1' : '0') + '\0' + t : '';
+  if (useCache) {
+    if (_blankCache[0].k === key) return _blankCache[0].v;
+    if (_blankCache[1].k === key) return _blankCache[1].v;
+  }
+  let out = t;
+  if (PGMODE) out = out.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, m => m.replace(/[^\n]/g, ' '));
+  out = out.replace(/--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*(?:'|$)/g, m => m.replace(/[^\n]/g, ' '));
+  if (useCache) {
+    _blankCache[_blankSlot] = { k: key, v: out };
+    _blankSlot ^= 1;
+  }
+  return out;
 }
 
 function splitStatements(t) {
+  if (!t) return [];
+  const useCache = t.length >= 100 && t.length <= 200000;
+  const key = useCache ? (PGMODE ? '1' : '0') + '\0' + t : '';
+  if (useCache) {
+    if (_splitCache[0].k === key) return _splitCache[0].v;
+    if (_splitCache[1].k === key) return _splitCache[1].v;
+  }
   const out = []; let i = 0, s = 0; const n = t.length;
   while (i < n) {
     const c = t[i], d = t[i + 1];
@@ -120,7 +149,25 @@ function splitStatements(t) {
     }
     m.push(cur);
   }
-  return m.map(x => ({ start: x.start, end: x.end, text: t.slice(x.start, x.end) }));
+  const res = m.map(x => ({ start: x.start, end: x.end, text: t.slice(x.start, x.end) }));
+  if (useCache) {
+    _splitCache[_splitSlot] = { k: key, v: res };
+    _splitSlot ^= 1;
+  }
+  return res;
+}
+const WRITE_START_RE = /^(?:create|drop|alter|insert|update|delete|replace|truncate|merge|vacuum|reindex|attach|detach|refresh|grant|revoke|analyze|copy|comment\s+on)\b/i;
+function hasWriteStmt(sql) {
+  if (!sql) return false;
+  for (const s of splitStatements(sql)) {
+    const clean = blankLit(s.text).trim();
+    if (!clean || /^explain\b/i.test(clean)) continue;
+    if (/^pragma\b/i.test(clean)) { if (/=/.test(clean)) return true; continue; }
+    if (WRITE_START_RE.test(clean)) return true;
+    if (/^with\b/i.test(clean) && /\b(?:insert|update|delete|merge)\b/i.test(clean)) return true;
+    if (PGMODE && /^select\b/i.test(clean) && findTopKeyword(clean, new Set(['into']))) return true;
+  }
+  return false;
 }
 function statementAt(v, pos) {
   for (const s of splitStatements(v)) if (pos >= s.start && pos <= s.end) return s;
@@ -496,7 +543,9 @@ function parseTables(stmt, extraMap) {
 
 /* ---------- CTE Step Debugger & Smart DE SQL Linter ---------- */
 function extractCTEsDetailed(stmtText) {
-  const raw = String(stmtText || ''), t = blankLit(raw), out = [];
+  const raw = String(stmtText || '');
+  if (!raw || !/\bwith\b/i.test(raw)) return [];
+  const t = blankLit(raw), out = [];
   const withRe = /(?:^|[;\s(])with(?:\s+recursive)?\s+/gi;
   let wm;
   while ((wm = withRe.exec(t))) {
@@ -614,9 +663,10 @@ function deLint(stmtText) {
   // 7. PostgreSQL outer ORDER BY ... DESC without NULLS LAST (skip OVER(...))
   if (typeof PGMODE !== 'undefined' && PGMODE) {
     const obDesc = /\border\s+by\s+[^;()]+?\bdesc\b(?!\s+nulls\s+(?:first|last))/gi;
+    let depth = 0, scanPos = 0;
     while ((m = obDesc.exec(t))) {
-      let depth = 0;
-      for (let i = 0; i < m.index; i++) { if (t[i] === '(') depth++; else if (t[i] === ')' && depth > 0) depth--; }
+      for (let i = scanPos; i < m.index; i++) { if (t[i] === '(') depth++; else if (t[i] === ')' && depth > 0) depth--; }
+      scanPos = m.index;
       if (depth === 0) push(m.index + m[0].length - 4, m.index + m[0].length, '[DE-LINT] PostgreSQL mặc định xếp NULL lên ĐẦU khi ORDER BY DESC. Cân nhắc thêm "NULLS LAST" nếu cột có thể NULL.');
     }
   }

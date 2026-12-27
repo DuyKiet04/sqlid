@@ -2,7 +2,7 @@
 /* Bảng dữ liệu nâng cao: lọc, sắp xếp, phân trang, sửa trực tiếp (UPDATE), xem ô/bản ghi, xuất nhiều định dạng */
 function makeGrid(host, opts = {}) {
   const S = { cols: [], rows: [], meta: {}, page: 0, size: 100, sort: -1, dir: 1, filter: '' };
-  let view = [], pend = new Map(), idxOf = new Map(), ftimer = 0;
+  let view = [], pend = new Map(), idxOf = new Map(), ftimer = 0, menuClose = null, statsClose = null;
   host.classList.add('gridbox');
   host.innerHTML = '<div class="gtool"><input class="gfilter" placeholder="Lọc nhanh..." aria-label="Lọc nhanh trong bảng"><span class="ginfo hint"></span><span class="sp"></span><button class="gadd ghost sm" hidden>+ Thêm dòng</button><span class="gedit" hidden><button class="gsave primary sm"></button><button class="gcancel ghost sm">Hủy sửa</button></span><div class="gexp"><button class="ghost sm gexpb">Xuất ▾</button><div class="gmenu" hidden></div></div></div><div class="gbody"></div>';
   const body = $('.gbody', host), menu = $('.gmenu', host), inp = $('.gfilter', host), info = $('.ginfo', host);
@@ -68,10 +68,15 @@ function makeGrid(host, opts = {}) {
   /* ----- sự kiện ----- */
   inp.oninput = () => { clearTimeout(ftimer); ftimer = setTimeout(() => { S.filter = inp.value.trim(); S.page = 0; build(); paint(); }, 150); };
   $('.gexpb', host).onclick = e => {
-    e.stopPropagation(); menu.innerHTML = exportItems().map(([t, k]) => `<button data-k="${k}">${t}</button>`).join(''); menu.hidden = !menu.hidden;
-    const close = () => { menu.hidden = true; document.removeEventListener('click', close); }; if (!menu.hidden) setTimeout(() => document.addEventListener('click', close), 0);
+    e.stopPropagation();
+    if (menuClose) { menuClose(); return; }
+    menu.innerHTML = exportItems().map(([t, k]) => `<button data-k="${k}">${t}</button>`).join('');
+    menu.hidden = false;
+    const close = () => { menu.hidden = true; document.removeEventListener('click', close); menuClose = null; };
+    menuClose = close;
+    setTimeout(() => { if (menuClose === close) document.addEventListener('click', close); }, 0);
   };
-  menu.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { menu.hidden = true; doExport(b.dataset.k); } };
+  menu.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { if (menuClose) menuClose(); else menu.hidden = true; doExport(b.dataset.k); } };
   $('.gadd', host).onclick = () => ed() && opts.onInsert && opts.onInsert(ed());
   $('.gcancel', host).onclick = () => { pend.clear(); paint(); };
   $('.gsave', host).onclick = async () => {
@@ -79,9 +84,40 @@ function makeGrid(host, opts = {}) {
     for (const [row, m] of pend) { const pk = {}; e.pkIdx.forEach(i => { pk[S.cols[i]] = row[i]; }); const set = {}; m.forEach((v, ci) => { set[S.cols[ci]] = v; }); changes.push({ pk, set }); }
     try { await e.save(changes); pend.clear(); } catch (err) { toast('Không lưu được: ' + err.message, 'bad'); }
   };
+  function buildInClause(ci) {
+    const col = S.cols[ci] || 'col';
+    const seen = new Set(), vals = [];
+    for (const r of view) {
+      const v = r[ci];
+      if (v === null || v === undefined || v instanceof Uint8Array) continue;
+      const lit = typeof v === 'number' && Number.isFinite(v) ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
+      if (!seen.has(lit)) { seen.add(lit); vals.push(lit); if (vals.length >= 500) break; }
+    }
+    return vals.length ? `${ident(col)} IN (${vals.join(', ')})` : '';
+  }
+  async function copyInClause(ci) {
+    const sql = buildInClause(ci);
+    if (!sql) return toast('Cột không có giá trị khác NULL để tạo IN (...)', 'bad');
+    toast(await copyText(sql) ? `Đã copy điều kiện ${S.cols[ci]} IN (...)` : 'Không copy được', 'ok');
+  }
   body.addEventListener('contextmenu', e => {
+    const td = e.target.closest('td[data-ci]');
+    if (td && typeof showCtx === 'function') {
+      e.preventDefault();
+      const ci = +td.dataset.ci, r = view[+td.parentNode.dataset.vi], v = r ? r[ci] : null;
+      const raw = v === null || v === undefined ? 'NULL' : v instanceof Uint8Array ? '' : String(v);
+      showCtx(e.clientX, e.clientY, [
+        { h: `${S.cols[ci]}` },
+        { t: 'Copy giá trị ô', dis: !raw, f: async () => toast(await copyText(raw) ? 'Đã copy giá trị ô' : 'Không copy được', 'ok') },
+        { t: 'Lọc nhanh theo giá trị này', dis: !raw || raw === 'NULL', f: () => { inp.value = raw; S.filter = raw; S.page = 0; build(); paint(); } },
+        '-',
+        { t: `Copy ${S.cols[ci]} IN (...)`, f: () => copyInClause(ci) }
+      ]);
+      return;
+    }
     const th = e.target.closest('th[data-c]'); if (!th) return;
     e.preventDefault();
+    if (statsClose) statsClose();
     const ci = +th.dataset.c, name = S.cols[ci];
     const old = $('.colstats'); if (old) old.remove();
     let nulls = 0, sum = 0, numCnt = 0, min = null, max = null;
@@ -104,12 +140,21 @@ function makeGrid(host, opts = {}) {
       `<table><tr><td>Khác nhau (Distinct)</td><td>${freq.size}</td></tr><tr><td>Giá trị NULL</td><td>${nulls}</td></tr>` +
       (numCnt ? `<tr><td>Nhỏ nhất (Min)</td><td>${min}</td></tr><tr><td>Lớn nhất (Max)</td><td>${max}</td></tr><tr><td>Trung bình (Avg)</td><td>${(sum / numCnt).toFixed(2)}</td></tr><tr><td>Tổng (Sum)</td><td>${Number.isInteger(sum) ? sum : sum.toFixed(2)}</td></tr>` : '') +
       `</table>` +
-      (top.length ? `<div class="cst-top"><b>Phổ biến nhất:</b>` + top.map(([k, n]) => `<div><span>${esc(k.slice(0, 22))}</span><b>${n}×</b></div>`).join('') + `</div>` : '');
+      (top.length ? `<div class="cst-top"><b>Phổ biến nhất:</b>` + top.map(([k, n]) => `<div><span>${esc(k.slice(0, 22))}</span><b>${n}×</b></div>`).join('') + `</div>` : '') +
+      `<button type="button" class="sm cst-in">Copy ${esc(name)} IN (...)</button>`;
+    $('.cst-in', pop).onclick = () => { copyInClause(ci); if (statsClose) statsClose(); };
     pop.style.left = Math.min(e.clientX, innerWidth - 285) + 'px';
     pop.style.top = Math.min(e.clientY, innerHeight - 230) + 'px';
     document.body.appendChild(pop);
-    const close = ev => { if (!ev || !ev.target.closest('.colstats')) { pop.remove(); document.removeEventListener('mousedown', close); } };
-    setTimeout(() => document.addEventListener('mousedown', close), 0);
+    const close = ev => {
+      if (!ev || !ev.target.closest('.colstats')) {
+        pop.remove();
+        document.removeEventListener('mousedown', close);
+        if (statsClose === close) statsClose = null;
+      }
+    };
+    statsClose = close;
+    setTimeout(() => { if (statsClose === close) document.addEventListener('mousedown', close); }, 0);
   });
   body.addEventListener('click', e => {
     const th = e.target.closest('th[data-c]');
@@ -144,6 +189,15 @@ function makeGrid(host, opts = {}) {
       if (S.meta.edit) S.meta.edit.pkIdx = S.meta.edit.pk.map(c => cols.indexOf(c));
       if (S.meta.edit && S.meta.edit.pkIdx.some(i => i < 0)) S.meta.edit = null;
       build(); paint();
+    },
+    clear() {
+      clearTimeout(ftimer);
+      if (menuClose) menuClose();
+      if (statsClose) statsClose();
+      S.cols = []; S.rows = []; S.meta = {}; S.page = 0; S.sort = -1; S.filter = '';
+      inp.value = ''; view = []; pend = new Map(); idxOf = new Map();
+      body.innerHTML = ''; info.textContent = '';
+      $('.gadd', host).hidden = true; $('.gedit', host).hidden = true;
     },
     pending: () => pend.size
   };

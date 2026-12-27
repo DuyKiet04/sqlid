@@ -47,8 +47,21 @@ function viMsg(m, cols) {
     else if ((x = /column (?:"([^"]+)"|(\S+)) does not exist/.exec(m))) { const nm = x[1] || x[2]; r = `Không có cột "${nm}"`; const s = nearest(nm.split('.').pop(), cols); if (s) r += `. Có phải "${s}"?`; }
     else if ((x = /column reference "([^"]+)" is ambiguous/.exec(m))) r = `Tên cột "${x[1]}" không rõ ràng (nhiều bảng cùng có), hãy ghi bảng.cột`;
     else if ((x = /relation "([^"]+)" already exists/.exec(m))) r = `"${x[1]}" đã tồn tại`;
-    else if ((x = /function (.+) does not exist/.exec(m))) { r = `Không có hàm ${x[1]}`; const fs = nearest(x[1].split('(')[0], FUNCS); if (fs) r += `. Có phải ${fs}?`; else if (/^st_/i.test(x[1]) && !GISON) r += ' (hãy dùng database loại PostgreSQL + PostGIS)'; }
+    else if ((x = /function (.+) does not exist/.exec(m))) {
+      if (/^round\(double precision/i.test(x[1])) r = 'PostgreSQL không hỗ trợ ROUND(double precision, n). Hãy ép kiểu ::numeric trước: ROUND(gia_tri::numeric, 2)';
+      else { r = `Không có hàm ${x[1]}`; const fs = nearest(x[1].split('(')[0], FUNCS); if (fs) r += `. Có phải ${fs}?`; else if (/^st_/i.test(x[1]) && !GISON) r += ' (hãy dùng database loại PostgreSQL + PostGIS)'; }
+    }
     else if ((x = /type "([^"]+)" does not exist/.exec(m))) { r = `Không có kiểu dữ liệu "${x[1]}"`; if (/^geo(metry|graphy)$/i.test(x[1]) && !GISON) r += ' (cần database PostgreSQL + PostGIS)'; }
+    else if (/mixed SRID geometries/i.test(m)) r = 'Hai hình học khác hệ tọa độ (SRID). Dùng ST_Transform(geom, cùng_srid) hoặc ép cùng ::geography';
+    else if (/TopologyException|GeometryException|Self-intersection/i.test(m)) r = 'Lỗi hình học (đa giác tự cắt hoặc topology không hợp lệ). Kiểm tra bằng ST_IsValidReason(geom) và sửa bằng ST_MakeValid(geom)';
+    else if (/only lon\/lat coordinate systems/i.test(m)) r = 'Kiểu GEOGRAPHY chỉ dùng cho hệ độ WGS84 (SRID 4326). Hãy ST_Transform(geom, 4326)::geography trước';
+    else if (/geometry requires more points|must contain at least/i.test(m)) r = 'Hình học thiếu điểm hoặc đa giác chưa khép vòng (điểm đầu phải trùng điểm cuối)';
+    else if ((x = /column "([^"]+)" must appear in the GROUP BY clause/i.exec(m))) r = `Cột "${x[1]}" chưa có trong GROUP BY hoặc hàm tổng hợp (SUM/COUNT/MAX...)`;
+    else if (/division by zero/i.test(m)) r = 'Lỗi chia cho 0! Hãy bọc mẫu số bằng NULLIF(mau_so, 0)';
+    else if ((x = /operator does not exist:\s*(.+)/i.exec(m))) r = `Lệch kiểu toán tử (${x[1]}). Hãy ép kiểu bằng ::int, ::numeric hoặc ::text`;
+    else if (/equality operator for type json/i.test(m)) r = 'Không thể DISTINCT / GROUP BY trực tiếp cột JSON. Dùng JSONB hoặc ép ::text';
+    else if ((x = /cannot cast type (.+) to (.+)/i.exec(m))) r = `Không thể ép kiểu trực tiếp từ ${x[1]} sang ${x[2]}. Thử ép trung gian qua ::text hoặc hàm ST_*`;
+    else if ((x = /invalid input syntax for type ([^:]+):?\s*(.*)/i.exec(m))) r = `Giá trị không hợp lệ cho kiểu ${x[1]} ${x[2] || ''}`.trim();
     else if (/unterminated (quoted|dollar)/.test(m)) r = 'Chuỗi chưa được đóng nháy';
     return r;
   }
@@ -111,10 +124,30 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
   ta.placeholder = placeholder;
   let raf = 0, diags = [], gutKey = '', dgTimer = 0, suppress = false, wrapped = false;
   let matches = [], mIdx = -1, fOpts = { icase: true, word: false, re: false };
+  let lsVal = null, lsArr = [0], lastHlVal = null, lastHlSv = -1, lastHlLv = -1, lastActTop = '';
+  let cteVal = null, cteLv = -1, cteMapCache = new Map(), lastErMap = new Map();
+  let selfDraftVal = null, selfDraftLv = -1, selfDrafts = [], peerDraftVal = null, peerDraftLv = -1, peerDrafts = [];
+  let diagCache = new Map(), diagCacheKey = '';
   const ac = { open: false, items: [], sel: 0, from: 0, ghost: null };
   const ed = { ta, name: name || 'SQL', onChange: null, onSave: null, onStatus: null, onDiags: null };
 
-  const lineStarts = v => { const a = [0]; for (let i = v.indexOf('\n'); i >= 0; i = v.indexOf('\n', i + 1)) a.push(i + 1); return a; };
+  const lineStarts = v => {
+    if (v === lsVal) return lsArr;
+    const a = [0];
+    for (let i = v.indexOf('\n'); i >= 0; i = v.indexOf('\n', i + 1)) a.push(i + 1);
+    lsVal = v; lsArr = a;
+    return a;
+  };
+  const getCteLines = v => {
+    const lv = typeof LANG_VER !== 'undefined' ? LANG_VER : 0;
+    if (v === cteVal && lv === cteLv) return cteMapCache;
+    const m = new Map();
+    if (typeof extractCTEsDetailed === 'function' && v.length <= 120000 && /\bwith\b/i.test(v)) {
+      for (const c of extractCTEsDetailed(v)) m.set(c.line, c.name);
+    }
+    cteVal = v; cteLv = lv; cteMapCache = m;
+    return m;
+  };
   const lineOf = (st, off) => { let lo = 0, hi = st.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (st[mid] <= off) lo = mid; else hi = mid - 1; } return lo; };
   const gutWidth = lines => lines >= 10000 ? 62 : lines >= 1000 ? 54 : 46;
 
@@ -139,10 +172,11 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
   }
 
   function paintActiveLine() {
-    if (wrapped) { actline.hidden = true; return; }
+    if (wrapped) { actline.hidden = true; lastActTop = ''; return; }
     const v = ta.value, st = lineStarts(v), ln = lineOf(st, ta.selectionStart);
+    const top = (PADT + ln * LH - ta.scrollTop) + 'px';
     actline.hidden = false;
-    actline.style.top = (PADT + ln * LH - ta.scrollTop) + 'px';
+    if (top !== lastActTop) { actline.style.top = top; lastActTop = top; }
   }
 
   /* ----- tìm cặp ngoặc khớp ----- */
@@ -231,10 +265,7 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
       ED_GW = gw; PADL = gw + 14;
       edEl.style.setProperty('--edgw', gw + 'px');
     }
-    const cteLines = new Map();
-    if (typeof extractCTEsDetailed === 'function' && ta.value.length <= 120000) {
-      for (const c of extractCTEsDetailed(ta.value)) cteLines.set(c.line, c.name);
-    }
+    const cteLines = getCteLines(ta.value);
     const key = st.length + '|' + ln + '|' + [...er].join(',') + '|' + [...cteLines].join(',');
     if (key === gutKey) return;
     gutKey = key;
@@ -281,6 +312,7 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
       h += esc(v.slice(p, d.from)) + `<u class="${d.level === 'warn' ? 'w' : 'e'}">` + esc(v.slice(d.from, to)) + '</u>'; p = to;
     }
     dg.innerHTML = h + esc(v.slice(p)) + '\n ';
+    lastErMap = er;
     paintGutter(st, er);
     paintRuler();
     if (rs.length) {
@@ -291,7 +323,16 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
     } else prob.hidden = true;
   }
 
-  const paint = () => { raf = 0; computeMatches(); pre.innerHTML = hl(ta.value) + '\n '; paintMk(); paintDg(); sync(); };
+  const paint = () => {
+    raf = 0;
+    const v = ta.value, sv = typeof schemaVer !== 'undefined' ? schemaVer : 0, lv = typeof LANG_VER !== 'undefined' ? LANG_VER : 0;
+    computeMatches();
+    if (v !== lastHlVal || sv !== lastHlSv || lv !== lastHlLv) {
+      pre.innerHTML = hl(v) + '\n ';
+      lastHlVal = v; lastHlSv = sv; lastHlLv = lv;
+    }
+    paintMk(); paintDg(); sync();
+  };
   const schedPaint = () => { if (!raf) raf = requestAnimationFrame(paint); };
 
   /* ----- kiểm tra lỗi (như VSCode) ----- */
@@ -340,14 +381,31 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
     const stms = splitStatements(v).filter(s => blankLit(s.text).trim());
     const hasDDL = stms.some(s => /^\s*(?:create|drop|alter)\b/i.test(blankLit(s.text)));
     const semantic = PGMODE || LANG_KIND === 'duckdb' || LANG_KIND === 'mysql' ? /does not exist|already exists|not found/i : /no such (table|column|index|view|trigger)|already exists|has no column named|no such savepoint|cannot (start|commit|rollback)/i;
+    const sv = typeof schemaVer !== 'undefined' ? schemaVer : 0;
+    const lv = typeof LANG_VER !== 'undefined' ? LANG_VER : 0;
+    const curKey = `${sv}|${lv}|${ENG.kind}|${hasDDL ? 1 : 0}`;
+    if (curKey !== diagCacheKey) { diagCache.clear(); diagCacheKey = curKey; }
     const out = [];
     try {
       for (const s of stms.slice(0, PGMODE ? 150 : 400)) {
+        if (diagCache.has(s.text)) {
+          const cached = diagCache.get(s.text);
+          if (cached) out.push({ from: s.start + cached.relFrom, to: s.start + cached.relTo, msg: cached.msg, raw: cached.raw });
+          if (out.length >= 20) break;
+          continue;
+        }
         const e = await ENG.validate(s.text); if (my !== diagTok) return;
-        if (!e || (hasDDL && semantic.test(e.message))) continue;
+        if (!e || (hasDDL && semantic.test(e.message))) {
+          if (diagCache.size >= 200) diagCache.delete(diagCache.keys().next().value);
+          diagCache.set(s.text, null);
+          continue;
+        }
         const refs = parseTables(s.text), cols = (refs.length ? refs.flatMap(r => r.table.cols) : schema.flatMap(t => t.cols)).map(c => c.n);
         const [from, to] = await locate(e, s); if (my !== diagTok) return;
-        out.push({ from, to, msg: viMsg(e.message, cols), raw: e.message });
+        const entry = { relFrom: from - s.start, relTo: to - s.start, msg: viMsg(e.message, cols), raw: e.message };
+        if (diagCache.size >= 200) diagCache.delete(diagCache.keys().next().value);
+        diagCache.set(s.text, entry);
+        out.push({ from, to, msg: entry.msg, raw: entry.raw });
         if (out.length >= 20) break;
       }
     } catch (err) { return; }
@@ -412,9 +470,27 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
     }
     return out;
   }
+  const getLocalTables = (stmText, v) => {
+    const lv = typeof LANG_VER !== 'undefined' ? LANG_VER : 0;
+    if (v !== selfDraftVal || lv !== selfDraftLv) {
+      selfDrafts = typeof extractDraftTables === 'function' ? extractDraftTables(v) : [];
+      selfDraftVal = v; selfDraftLv = lv;
+    }
+    const peer = peerEditorText();
+    if (peer !== peerDraftVal || lv !== peerDraftLv) {
+      peerDrafts = typeof extractDraftTables === 'function' ? extractDraftTables(peer) : [];
+      peerDraftVal = peer; peerDraftLv = lv;
+    }
+    const map = new Map();
+    peerDrafts.forEach(tbl => map.set(tbl.name.toLowerCase(), tbl));
+    selfDrafts.forEach(tbl => map.set(tbl.name.toLowerCase(), tbl));
+    const ctes = typeof extractCTEs === 'function' ? extractCTEs(blankLit(stmText || ''), map) : new Map();
+    ctes.forEach((val, k) => map.set(k, val));
+    return { ctes: [...ctes.values()], all: [...map.values()], map };
+  };
   function candidates(v, pos, word) {
     const stm = statementAt(v, pos), wstart = pos - word.length;
-    const local = collectLocalTables(stm.text, [v, peerEditorText()]);
+    const local = getLocalTables(stm.text, v);
     const headB = blankLit(v.slice(stm.start, wstart)), refs = parseTables(stm.text, local.map);
     if (v[wstart - 1] === '.') {
       const qm = /("[^"]+"|`[^`]+`|\[[^\]]+\]|[A-Za-z_]\w*)\.$/.exec(headB.slice(-80)); if (!qm) return null;
@@ -621,13 +697,11 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
     else closeAc();
   });
   ta.addEventListener('scroll', () => { sync(); if (ac.open) closeAc(); sigEl.hidden = true; });
-  ta.addEventListener('mousedown', () => { closeAc(); setTimeout(() => { paintMk(); paintGutter(lineStarts(ta.value), new Map()); paintActiveLine(); notifyStatus(); updateSigHelp(); }, 0); });
+  ta.addEventListener('mousedown', () => { closeAc(); setTimeout(() => { paintMk(); paintGutter(lineStarts(ta.value), lastErMap); paintActiveLine(); notifyStatus(); updateSigHelp(); }, 0); });
   ta.addEventListener('keyup', e => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
       paintMk(); paintActiveLine();
-      const st = lineStarts(ta.value), er = new Map();
-      diags.forEach(d => { const ln = lineOf(st, d.from) + 1; if (er.get(ln) !== 'e') er.set(ln, d.level === 'warn' ? 'w' : 'e'); });
-      paintGutter(st, er); notifyStatus(); updateSigHelp();
+      paintGutter(lineStarts(ta.value), lastErMap); notifyStatus(); updateSigHelp();
     }
   });
   ta.addEventListener('blur', () => { closeAc(); tip.hidden = true; sigEl.hidden = true; });
@@ -882,6 +956,14 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
       return res;
     },
     revalidate: schedDiag,
+    clearCaches() {
+      lsVal = null; lsArr = [0];
+      lastHlVal = null; lastHlSv = -1; lastHlLv = -1; lastActTop = '';
+      cteVal = null; cteLv = -1; cteMapCache = new Map();
+      selfDraftVal = null; selfDraftLv = -1; selfDrafts = [];
+      peerDraftVal = null; peerDraftLv = -1; peerDrafts = [];
+      diagCache.clear(); diagCacheKey = ''; gutKey = ''; lastErMap = new Map();
+    },
     getDiags: () => diags, suggest, runDiag
   });
   return ed;

@@ -77,6 +77,8 @@ function buildCmdList() {
     { tag: 'Giao diện', label: 'Ẩn/hiện Sidebar', kbd: 'Ctrl+B', fn: () => setMin(!$('#side').classList.contains('min')) },
     { tag: 'Giao diện', label: 'Ẩn/hiện khung Kết quả bên dưới', kbd: 'Ctrl+J', fn: () => toggleBottomPanel() },
     { tag: 'Giao diện', label: 'Phóng to / Thu vừa khung Kết quả', fn: () => toggleBottomMax() },
+    { tag: 'Hiệu năng', label: 'Bật/tắt chế độ tiết kiệm CPU/GPU (Eco Mode)', fn: () => typeof FX !== 'undefined' && FX.toggleEco() },
+    { tag: 'Hiệu năng', label: 'Giải phóng RAM (khởi động lại engine WASM sạch)', fn: () => typeof recycleEngine === 'function' && recycleEngine() },
     { tag: 'Học tập', label: 'Đồng hồ Pomodoro 25p / Đếm giờ: Bắt đầu / Tạm dừng', fn: () => toggleTimer() },
     { tag: 'Học tập', label: 'Đồng hồ: Đặt lại 25:00 / Đổi chế độ', fn: () => resetTimer(true) },
     { tag: 'Giao diện', label: 'Mở tab Vấn đề (lỗi & cảnh báo)', fn: () => { if ($('#bottom').classList.contains('min')) toggleBottomPanel(); showBottom('prob'); } },
@@ -97,12 +99,12 @@ function buildCmdList() {
     { tag: 'Bài tập', label: 'Đề bài: Mở trong Sidebar trái (Kiểu C)', fn: () => typeof EX !== 'undefined' && EX.setMode('side') },
     { tag: 'Bài tập', label: 'Đề bài: Dán / Thêm câu hỏi mới', fn: () => typeof EX !== 'undefined' && EX.openPasteModal(-1) },
     { tag: 'Bài tập', label: 'Bài tập: Xuất toàn bộ đề + bài làm (.sql)', fn: () => typeof EX !== 'undefined' && EX.exportSolutionsSql() },
-    { tag: 'Kiến thức', label: 'Mở Sổ tay Kiến thức & Thực hành SQL (theo ngôn ngữ)', kbd: 'F2', fn: () => typeof LEARN !== 'undefined' && LEARN.open() },
-    { tag: 'Kiến thức', label: 'Quiz Flashcard & Thi thử Phỏng vấn Data Engineer', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: '__quiz__' }) },
-    { tag: 'Kiến thức', label: 'Học PostgreSQL (Data Engineer Track)', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'pg' }) },
-    { tag: 'Kiến thức', label: 'Học DuckDB OLAP & Analytics SQL', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'duckdb' }) },
-    { tag: 'Kiến thức', label: 'Học SQLite, MySQL, PostGIS', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'sqlite' }) },
-    { tag: 'Kiến thức', label: 'Bảng Đối chiếu Ngôn ngữ & Phỏng vấn Data Engineer', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'compare' }) },
+    { tag: 'Kiến thức', label: 'Mở Giáo trình PostgreSQL & PostGIS (kiểu W3Schools)', kbd: 'F2', fn: () => typeof LEARN !== 'undefined' && LEARN.open() },
+    { tag: 'Lộ trình', label: 'Mở Lộ trình 11 Level (2.200 bài PostgreSQL & PostGIS)', kbd: 'F3', fn: () => typeof PRACTICE !== 'undefined' && PRACTICE.open() },
+    { tag: 'Mẫu', label: 'Nạp dữ liệu chuẩn: PG Roadmap 11 Level (12 bảng)', fn: () => loadSampleDataset('pg_roadmap') },
+    { tag: 'Mẫu', label: 'Nạp dữ liệu chuẩn: GIS Roadmap 11 Level (7 bảng PostGIS)', fn: () => loadSampleDataset('gis_roadmap') },
+    { tag: 'Kiến thức', label: 'Giáo trình PostgreSQL (kiểu W3Schools)', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'pg' }) },
+    { tag: 'Kiến thức', label: 'Giáo trình PostGIS', fn: () => typeof LEARN !== 'undefined' && LEARN.open({ track: 'pgis' }) },
     { tag: 'Data Engineer', label: 'Visual Plan: Phân tích EXPLAIN ANALYZE câu hiện tại', fn: () => typeof EXPLAIN_VIZ !== 'undefined' && EXPLAIN_VIZ.runExplainForSql(editors.query.stmtAtCursor() || editors.query.sql()) },
     { tag: 'Data Engineer', label: 'Data Quality: Mở Profiler & Kiểm tra trùng/NULL', fn: () => typeof DE_STUDIO !== 'undefined' && (setMin(false), setSideTab('dq'), DE_STUDIO.renderDqPanel()) },
     { tag: 'Data Engineer', label: 'Pipeline Studio: Lineage DAG, Incremental & CDC Lab', fn: () => typeof PIPELINE !== 'undefined' && (setMin(false), setSideTab('pipe'), PIPELINE.renderPipePanel()) },
@@ -349,6 +351,7 @@ async function exportWorkspaceBackup() {
       bookmarks: BOOKMARKS,
       learnDone: wsGet('sqlab_learn_done_v1', '[]'),
       quizStats: wsGet('sqlab_quiz_stats_v1', '{}'),
+      practiceState: typeof PRACTICE !== 'undefined' ? PRACTICE.exportStateJson() : wsGet('sqlab_ph_state_v1', '{}'),
       theme: LS.get('sqlab_theme', 'vscode')
     };
     download(`sqlab-workspace-${new Date().toISOString().slice(0, 10)}.sqlab-workspace.json`, JSON.stringify(payload), 'application/json');
@@ -383,6 +386,7 @@ async function importWorkspaceBackup(obj) {
     if (Array.isArray(obj.bookmarks)) { BOOKMARKS = obj.bookmarks; saveBookmarks(); }
     if (obj.learnDone) wsSet('sqlab_learn_done_v1', obj.learnDone);
     if (obj.quizStats) wsSet('sqlab_quiz_stats_v1', obj.quizStats);
+    if (obj.practiceState && typeof PRACTICE !== 'undefined') PRACTICE.importStateJson(obj.practiceState);
     if (obj.theme) setTheme(obj.theme);
     await openProject(META.cur, true);
     if (obj.dbs && obj.dbs[META.cur] && obj.meta.list.find(x => x.id === META.cur)?.engine === 'pg' && obj.dbs[META.cur].script && ENG.runScript) {

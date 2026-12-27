@@ -20,7 +20,7 @@ const EX = (() => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       if (curProjId) idb.set('ex:' + curProjId, state).catch(() => {});
-    }, 350);
+    }, 800);
   }
   async function loadProject(pid) {
     clearTimeout(saveTimer);
@@ -141,20 +141,25 @@ const EX = (() => {
     return new Promise((res, rej) => {
       const r = new FileReader();
       r.onload = () => {
+        const raw = r.result;
+        const needCompress = file.size > 120000 || /image\/(png|bmp|tiff)/i.test(file.type || '');
         const img = new Image();
         img.onload = () => {
-          const maxW = 1600;
-          if (img.width <= maxW) return res(r.result);
-          const scale = maxW / img.width;
+          const maxW = 1400;
+          if (!needCompress && img.width <= maxW) { img.src = ''; return res(raw); }
+          const scale = img.width > maxW ? maxW / img.width : 1;
           const cv = document.createElement('canvas');
-          cv.width = Math.round(img.width * scale);
-          cv.height = Math.round(img.height * scale);
+          cv.width = Math.max(1, Math.round(img.width * scale));
+          cv.height = Math.max(1, Math.round(img.height * scale));
           const ctx = cv.getContext('2d');
           ctx.drawImage(img, 0, 0, cv.width, cv.height);
-          res(cv.toDataURL('image/webp', 0.86));
+          const out = cv.toDataURL('image/webp', 0.82);
+          cv.width = cv.height = 0;
+          img.src = '';
+          res(out && out.length < raw.length ? out : raw);
         };
-        img.onerror = () => res(r.result);
-        img.src = r.result;
+        img.onerror = () => res(raw);
+        img.src = raw;
       };
       r.onerror = rej;
       r.readAsDataURL(file);

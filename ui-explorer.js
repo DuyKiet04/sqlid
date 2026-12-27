@@ -92,7 +92,8 @@ function openDbContextMenu(x, y) {
     { t: 'Sinh 50.000 dòng Stress Test...', f: () => typeof DE_STUDIO !== 'undefined' && DE_STUDIO.generateBigData(50000) },
     { t: 'Nhập file CSV / XLSX / Parquet...', f: openCsvModal },
     { t: 'Xem sơ đồ quan hệ (ERD)', f: () => showBottom('erd') },
-    { t: 'Làm mới cấu trúc bảng', f: refreshSchema }, '-',
+    { t: 'Làm mới cấu trúc bảng', f: refreshSchema },
+    { t: 'Giải phóng RAM (khởi động lại engine)', f: () => typeof recycleEngine === 'function' && recycleEngine() }, '-',
     { t: 'Copy tên database', f: () => copyName(p.name) },
     { t: 'Sao lưu / Khôi phục...', f: () => $('#btnBackup').click() },
     { t: 'Chia sẻ code / Link...', f: () => $('#btnShare').click() }, '-',
@@ -280,6 +281,7 @@ function setSideTab(t) {
   if ($('#sPipe')) $('#sPipe').hidden = t !== 'pipe';
   if ($('#sideTitle')) $('#sideTitle').textContent = SIDE_TITLES[t] || 'Explorer';
   LS.set('sqlab_stab', t);
+  if (t === 'hist' && !min && typeof histDirty !== 'undefined' && histDirty) renderHist({ onlyHist: true });
   if (t === 'ex' && !min && typeof EX !== 'undefined' && EX.getMode() !== 'side') EX.setMode('side', { silent: true });
   if (t === 'dq' && !min && typeof DE_STUDIO !== 'undefined') DE_STUDIO.renderDqPanel();
   if (t === 'pipe' && !min && typeof PIPELINE !== 'undefined') PIPELINE.renderPipePanel();
@@ -289,6 +291,7 @@ function setMin(min) {
   LS.set('sqlab_min', min ? '1' : '0');
   const cur = LS.get('sqlab_stab', 'tables');
   $$('#sTabs button').forEach(b => b.classList.toggle('on', !min && b.dataset.s === cur));
+  if (!min && cur === 'hist' && typeof histDirty !== 'undefined' && histDirty) renderHist({ onlyHist: true });
 }
 function refSheet() {
   if (!wasmReady()) return [];

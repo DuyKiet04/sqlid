@@ -122,6 +122,7 @@ function makePgEngine(lib, proj) {
       if (proj.postgis) opts.extensions = { postgis: lib.postgis };
       pg = new lib.PGlite(lib.dataDir || ('idb://' + dn), opts);
       await pg.waitReady;
+      try { await pg.exec("SET statement_timeout = '15000';"); } catch (e) {}
       if (proj.postgis) await pg.exec('CREATE EXTENSION IF NOT EXISTS postgis');
       await detectGis();
     },
