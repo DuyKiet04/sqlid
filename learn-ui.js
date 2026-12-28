@@ -1,12 +1,12 @@
 'use strict';
-/* Giáo trình PostgreSQL & PostGIS kiểu W3Schools (Full-screen, lazy-load tách riêng PG & PostGIS) */
+/* Giáo trình PostgreSQL & PostGIS kiểu W3Schools + Embedded Live SQL Editor (Full-screen, lazy-load) */
 
 const LEARN = (() => {
   const PROG_KEY = 'sqlab_learn_done_v1';
   const QUIZ_OK_KEY = 'sqlab_ws_quiz_ok_v1';
   const TRACK_META = [
-    { id: 'pg', name: 'PostgreSQL', engine: 'pg', sample: 'pg_roadmap', badge: 'W3Schools' },
-    { id: 'pgis', name: 'PostGIS', engine: 'pgis', sample: 'gis_roadmap', badge: 'v1' }
+    { id: 'pg', name: 'PostgreSQL', engine: 'pg', sample: 'pg_roadmap', badge: 'Full' },
+    { id: 'pgis', name: 'PostGIS', engine: 'pgis', sample: 'gis_roadmap', badge: 'Full' }
   ];
 
   let doneSet = (() => {
@@ -19,8 +19,11 @@ const LEARN = (() => {
   })();
 
   let curTrackId = 'pg';
-  let curLessonId = null; // null => Home Overview page!
+  let curLessonId = null; // null => Home Overview page
   let curLessonByTrack = { pg: null, pgis: null };
+  let labDrafts = {};     // { [lessonId]: sql }
+  let labEditor = null;
+  let labBusy = false;
   let lastAutoTrack = null;
   let searchQ = '';
   let lvlFilter = 'ALL'; // 'ALL' | 'Cơ bản' | 'Trung cấp' | 'Nâng cao'
@@ -31,11 +34,21 @@ const LEARN = (() => {
   const saveProg = () => { (typeof wsSet === 'function' ? wsSet : LS.set)(PROG_KEY, JSON.stringify([...doneSet])); };
   const saveQuizOk = () => { (typeof wsSet === 'function' ? wsSet : LS.set)(QUIZ_OK_KEY, JSON.stringify([...quizOkSet])); };
 
+  function destroyLabEditor() {
+    if (labEditor) {
+      try {
+        if (curLessonId && labEditor.ta) labDrafts[curLessonId] = labEditor.ta.value;
+        if (labEditor.destroy) labEditor.destroy();
+      } catch (_) {}
+      labEditor = null;
+    }
+  }
+
   function loadScriptOnce(src) {
     if (loadedScripts.has(src)) return loadedScripts.get(src);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=12';
+      s.src = src + '?v=14';
       s.onload = () => res();
       s.onerror = () => { loadedScripts.delete(src); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
@@ -48,22 +61,40 @@ const LEARN = (() => {
     window.TEXTBOOK_TRACKS = window.TEXTBOOK_TRACKS || {};
     if (tid === 'pg') {
       if (window.TEXTBOOK_TRACKS['pg']) return window.TEXTBOOK_TRACKS['pg'];
-      await Promise.all([loadScriptOnce('learn-pg-01.js'), loadScriptOnce('learn-pg-02.js')]);
+      await Promise.all([
+        loadScriptOnce('learn-pg-01.js'),
+        loadScriptOnce('learn-pg-02.js'),
+        loadScriptOnce('learn-pg-03.js')
+      ]);
       const groups = [
         ...(window.TEXTBOOK_TRACKS['pg_part1'] || []),
-        ...(window.TEXTBOOK_TRACKS['pg_part2'] || [])
+        ...(window.TEXTBOOK_TRACKS['pg_part2'] || []),
+        ...(window.TEXTBOOK_TRACKS['pg_part3'] || [])
       ];
       const tr = {
         id: 'pg', name: 'PostgreSQL', engine: 'pg', sample: 'pg_roadmap',
-        desc: 'Giáo trình PostgreSQL từ con số 0 đến Data Engineer theo phong cách W3Schools: ngắn gọn, dễ hiểu, có ví dụ chạy ngay, bảng kết quả mẫu và bài tự kiểm tra từng bài.',
+        desc: 'Giáo trình PostgreSQL đầy đủ từ con số 0 đến Data Engineer & Production (kiểu W3Schools): lý thuyết rõ ràng, ví dụ có sẵn kết quả mẫu, trình soạn thảo SQL chạy ngay dưới mỗi bài học và liên kết thẳng tới 1.100 bài tập Lộ trình.',
         groups
       };
       window.TEXTBOOK_TRACKS['pg'] = tr;
       return tr;
     }
     if (window.TEXTBOOK_TRACKS['pgis']) return window.TEXTBOOK_TRACKS['pgis'];
-    await loadScriptOnce('learn-pgis.js');
-    return window.TEXTBOOK_TRACKS['pgis'];
+    await Promise.all([
+      loadScriptOnce('learn-pgis-01.js'),
+      loadScriptOnce('learn-pgis-02.js')
+    ]);
+    const groups = [
+      ...(window.TEXTBOOK_TRACKS['pgis_part1'] || []),
+      ...(window.TEXTBOOK_TRACKS['pgis_part2'] || [])
+    ];
+    const tr = {
+      id: 'pgis', name: 'PostGIS', engine: 'pgis', sample: 'gis_roadmap',
+      desc: 'Giáo trình PostGIS đầy đủ A–Z (kiểu W3Schools): từ khái niệm GIS, CRS/SRID, đo đạc chuẩn mét, chồng lớp Overlay, Clustering, Topology QA, GiST Index, 3D/LRS, Python/QGIS/GDAL, WebGIS MVT cho tới Geospatial ETL Production.',
+      groups
+    };
+    window.TEXTBOOK_TRACKS['pgis'] = tr;
+    return tr;
   }
 
   const getTrack = id => (window.TEXTBOOK_TRACKS && window.TEXTBOOK_TRACKS[id]) || null;
@@ -106,6 +137,21 @@ const LEARN = (() => {
       });
       return { ...g, lessons };
     }).filter(g => g.lessons.length);
+  }
+
+  function firstExampleOf(cur) {
+    if (cur.sections) {
+      for (const s of cur.sections) { if (s.example && s.example.sql) return s.example; }
+    }
+    if (cur.examples && cur.examples.length) return cur.examples[0];
+    return null;
+  }
+
+  function defaultLabSql(cur) {
+    if (cur.practice && cur.practice.starter) return cur.practice.starter;
+    const ex = firstExampleOf(cur);
+    if (ex && ex.sql) return ex.sql;
+    return cur.syntax || '-- Viết câu lệnh PostgreSQL của bạn tại đây...\nSELECT version();';
   }
 
   function renderTabs() {
@@ -173,18 +219,18 @@ const LEARN = (() => {
 
   function renderTableSimple(cols, rows) {
     if (!cols || !cols.length) return '';
-    return `<div class="ws-tblwrap"><table class="ws-tbl"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
-      (rows || []).map(r => `<tr>${r.map(v => v === null || v === undefined ? '<td class="nl">NULL</td>' : `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('') +
+    return `<div class="ws-tblwrap"><table class="ws-tbl"><thead><tr><th>#</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+      (rows || []).map((r, i) => `<tr><td class="rn">${i + 1}</td>${r.map(v => v === null || v === undefined ? '<td class="nl">NULL</td>' : `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('') +
       `</tbody></table></div>`;
   }
 
   function renderOverview(tr) {
+    destroyLabEditor();
     const body = $('#lrBody'); if (!body || !tr) return;
     const all = flatLessons(tr);
     const doneAll = all.filter(l => doneSet.has(l.id)).length;
     const pct = all.length ? Math.round((doneAll / all.length) * 100) : 0;
-    const firstLes = all[0];
-    const nextUnread = all.find(l => !doneSet.has(l.id)) || firstLes;
+    const nextUnread = all.find(l => !doneSet.has(l.id)) || all[0];
     const isPg = tr.id === 'pg';
 
     const cards = (tr.groups || []).map(g => {
@@ -200,13 +246,12 @@ const LEARN = (() => {
 
     body.innerHTML = `<div class="ws-wrap"><article class="ws-article ws-overview">
       <div class="ws-hero">
-        <span class="ws-kicker">${isPg ? 'GIÁO TRÌNH POSTGRESQL CHUẨN W3SCHOOLS' : 'GIÁO TRÌNH POSTGIS (V1)'}</span>
+        <span class="ws-kicker">${isPg ? 'GIÁO TRÌNH POSTGRESQL ĐẦY ĐỦ A–Z (W3SCHOOLS PRO)' : 'GIÁO TRÌNH POSTGIS ĐẦY ĐỦ A–Z (W3SCHOOLS PRO)'}</span>
         <h1>${esc(tr.name)} Tutorial</h1>
         <p class="ws-intro">${esc(tr.desc || '')}</p>
-        ${tr.isV1 ? `<div class="ws-note info"><b>Thông báo:</b> Bản PostGIS hiện giữ nguyên v1 (${all.length} bài). Phần PostgreSQL đã được làm lại toàn bộ kiểu W3Schools (${all.length ? 'sẵn sàng chuyển sang PostGIS nâng cấp ở bước kế tiếp' : ''}).</div>` : ''}
         <div class="ws-cta-row">
           ${nextUnread ? `<button type="button" class="ws-btn-green" id="wsStartBtn">${doneAll ? 'Học tiếp: ' + esc(nextUnread.title) : 'Bắt đầu học từ Bài 1'} »</button>` : ''}
-          <button type="button" class="ws-btn-outline" id="wsOpenRoad">🏋️ Luyện ${isPg ? '1.100 bài PostgreSQL' : '1.100 bài PostGIS'} »</button>
+          <button type="button" class="ws-btn-outline" id="wsOpenRoad">🏋️ Luyện 1.100 bài ${isPg ? 'PostgreSQL' : 'PostGIS'} »</button>
           <button type="button" class="ws-btn-outline" id="wsLoadSample">⚡ Nạp bộ dữ liệu ${isPg ? 'pg_roadmap' : 'gis_roadmap'}</button>
         </div>
         <div class="ws-ovstats">
@@ -216,7 +261,7 @@ const LEARN = (() => {
           <div><b>1.100</b><span>Bài tập Lộ trình</span></div>
         </div>
       </div>
-      <h2 class="ws-h2">Mục lục các chương</h2>
+      <h2 class="ws-h2">Mục lục ${tr.groups.length} chương học</h2>
       <div class="ws-cgrid">${cards}</div>
     </article></div>`;
     body.scrollTop = 0;
@@ -230,6 +275,139 @@ const LEARN = (() => {
     body.querySelectorAll('button[data-first]').forEach(b => {
       b.onclick = () => { if (b.dataset.first) goLesson(b.dataset.first); };
     });
+  }
+
+  function renderLabSection(cur, tr) {
+    const pr = cur.practice;
+    const hasGrade = !!(pr && pr.sql);
+    const hasHint = !!(pr && pr.hint);
+    return `<section class="ws-sec ws-lab" id="ws-sec-lab">
+      <div class="ws-lab-head">
+        <div>
+          <h2>⌨️ Thực hành trực tiếp ngay tại bài</h2>
+          <p class="ws-lab-sub">${pr && pr.prompt ? fmtProse(pr.prompt) : `Chỉnh sửa và chạy thử câu SQL ngay tại đây trên bộ dữ liệu <code>${tr.id === 'pgis' ? 'gis_roadmap' : 'pg_roadmap'}</code> (mọi lệnh DDL/DML đều tự ROLLBACK an toàn).`}</p>
+        </div>
+        <span class="ws-lab-badge">${tr.id === 'pgis' ? 'PostGIS Live' : 'PostgreSQL Live'}</span>
+      </div>
+      <div class="ws-lab-bar">
+        <button type="button" class="ws-btn-green sm" id="wsLabRun" title="Chạy SQL trong khung thực hành (Ctrl+Enter)">▶ Chạy SQL</button>
+        ${hasGrade ? `<button type="button" class="sm ws-gradebtn" id="wsLabGrade" title="Chấm tự động kết quả với đáp án chuẩn">✔ Chấm thử</button>` : ''}
+        <button type="button" class="sm" id="wsLabReset" title="Đặt lại code mẫu ban đầu">↺ Mẫu</button>
+        <button type="button" class="sm" id="wsLabFmt" title="Định dạng SQL">Định dạng</button>
+        ${hasHint ? `<button type="button" class="sm" id="wsLabHintBtn">💡 Gợi ý</button>` : ''}
+        ${hasGrade ? `<button type="button" class="sm" id="wsLabSolBtn">✅ Đáp án</button>` : ''}
+        <span class="sp"></span>
+        <button type="button" class="sm" id="wsLabOpenStudio" title="Đưa câu SQL này sang SQL Studio chính">↗ Mở ở SQL Studio</button>
+      </div>
+      <div id="wsLabEd" class="edhost ws-lab-ed"></div>
+      <div id="wsLabReveal"></div>
+      <div id="wsLabOut" class="ws-lab-out"><p class="hint" style="margin:0">Bấm <b>▶ Chạy SQL (Ctrl+Enter)</b> để xem kết quả thực thi trực tiếp ngay bên dưới.</p></div>
+    </section>`;
+  }
+
+  function mountLabEditor(body, tr, cur) {
+    destroyLabEditor();
+    const host = $('#wsLabEd', body);
+    if (!host || typeof makeEditor !== 'function') return;
+    const initSql = labDrafts[cur.id] !== undefined ? labDrafts[cur.id] : defaultLabSql(cur);
+    labEditor = makeEditor(host, {
+      name: 'learn-' + cur.id,
+      placeholder: '-- Viết câu lệnh SQL thực hành tại đây rồi bấm Ctrl+Enter...',
+      onRun: () => runLabSql(tr, cur, false),
+      onRunStmt: () => runLabSql(tr, cur, false)
+    });
+    labEditor.set(initSql);
+    labEditor.ta.addEventListener('input', () => { labDrafts[cur.id] = labEditor.ta.value; });
+
+    const runBtn = $('#wsLabRun', body);
+    if (runBtn) runBtn.onclick = () => runLabSql(tr, cur, false);
+    const gradeBtn = $('#wsLabGrade', body);
+    if (gradeBtn) gradeBtn.onclick = () => runLabSql(tr, cur, true);
+    const rstBtn = $('#wsLabReset', body);
+    if (rstBtn) rstBtn.onclick = () => {
+      const def = defaultLabSql(cur);
+      labEditor.set(def); labDrafts[cur.id] = def;
+    };
+    const fmtBtn = $('#wsLabFmt', body);
+    if (fmtBtn) fmtBtn.onclick = () => labEditor.format && labEditor.format();
+    const openBtn = $('#wsLabOpenStudio', body);
+    if (openBtn) openBtn.onclick = () => sendExampleToStudio(tr, cur, { sql: labEditor.ta.value }, true);
+
+    const rev = $('#wsLabReveal', body);
+    const hBtn = $('#wsLabHintBtn', body);
+    if (hBtn && rev && cur.practice?.hint) {
+      hBtn.onclick = () => { rev.innerHTML = `<div class="ws-note info"><b>💡 Gợi ý:</b> ${fmtProse(cur.practice.hint)}</div>`; };
+    }
+    const sBtn = $('#wsLabSolBtn', body);
+    if (sBtn && rev && cur.practice?.sql) {
+      sBtn.onclick = () => {
+        rev.innerHTML = `<div class="ws-note tip"><div class="ws-exhead" style="margin-bottom:4px"><b>✅ Đáp án mẫu:</b><button type="button" class="sm" id="wsLabUseSol">Nạp vào Editor</button></div><pre class="lr-code" style="margin:0"><code>${hl(cur.practice.sql)}</code></pre></div>`;
+        const useB = $('#wsLabUseSol', rev);
+        if (useB) useB.onclick = () => { labEditor.set(cur.practice.sql); labDrafts[cur.id] = cur.practice.sql; };
+      };
+    }
+  }
+
+  async function execSafeSql(sql, setup) {
+    const clean = String(sql || '').trim();
+    if (!clean) throw new Error('Editor đang trống — hãy viết SQL trước.');
+    const stripped = clean.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'[^']*'/g, '');
+    const isMutating = /\b(insert|update|delete|create|alter|drop|truncate|merge|grant|revoke)\b/i.test(stripped);
+    const hasOwnTx = /\b(begin|commit|rollback|savepoint)\b/i.test(stripped);
+    const t0 = performance.now();
+    let resList = [];
+    if ((isMutating || setup) && !hasOwnTx) {
+      const body = [setup, clean].filter(Boolean).map(x => String(x).trim().replace(/;+\s*$/, '')).filter(Boolean).join(';\n');
+      try {
+        resList = (await ENG.exec(`BEGIN;\n${body};\nROLLBACK;`, false)).results || [];
+      } finally {
+        try { await ENG.exec('ROLLBACK;', false); } catch (_) {}
+      }
+    } else {
+      resList = (await ENG.exec([setup, clean].filter(Boolean).join(';\n'), false)).results || [];
+    }
+    const ms = (performance.now() - t0).toFixed(1);
+    return { results: resList, ms, rolledBack: (isMutating || !!setup) && !hasOwnTx };
+  }
+
+  async function runLabSql(tr, cur, isGrade, setupOverride) {
+    const out = $('#wsLabOut');
+    if (!out || !labEditor || labBusy) return;
+    const sql = labEditor.ta.value;
+    labDrafts[cur.id] = sql;
+    if (!hasRequiredSample(tr)) {
+      if (!(await ensureEngineAndSample(tr, cur))) return;
+    }
+    labBusy = true;
+    const rBtn = $('#wsLabRun'), gBtn = $('#wsLabGrade');
+    if (rBtn) rBtn.disabled = true;
+    if (gBtn) gBtn.disabled = true;
+    out.innerHTML = '<div class="ws-outlbl">Đang thực thi...</div>';
+    try {
+      const firstEx = firstExampleOf(cur);
+      const setup = setupOverride !== undefined ? setupOverride : (cur.practice?.setup || firstEx?.setup || '');
+      if (isGrade && cur.practice?.sql && typeof DE_STUDIO !== 'undefined') {
+        const uRes = await execSafeSql(sql, setup);
+        const eRes = await execSafeSql(cur.practice.sql, setup);
+        const actual = uRes.results[uRes.results.length - 1];
+        const expected = eRes.results[eRes.results.length - 1];
+        if (!actual) throw new Error('Câu SQL của bạn chưa trả về bảng kết quả nào.');
+        const diff = DE_STUDIO.compareResultSets(actual, expected, { orderMatters: /\border\s+by\b/i.test(cur.practice.sql) });
+        out.innerHTML = DE_STUDIO.renderDiffHtml(diff) + renderTableSimple(actual.columns, actual.values.slice(0, 30));
+        if (diff.pass && !doneSet.has(cur.id)) { doneSet.add(cur.id); saveProg(); renderNav(); }
+      } else {
+        const r = await execSafeSql(sql, setup);
+        const last = r.results[r.results.length - 1];
+        out.innerHTML = `<div class="ws-outlbl live">✓ Chạy xong (${r.ms} ms · ${last ? last.values.length + ' dòng' : 'OK'}${r.rolledBack ? ' · Đã tự ROLLBACK an toàn' : ''})</div>` +
+          (last ? renderTableSimple(last.columns, last.values.slice(0, 40)) : '<p class="hint" style="margin:4px 0">Câu lệnh thực thi thành công.</p>');
+      }
+    } catch (e) {
+      out.innerHTML = `<div class="ws-note warn" style="margin:4px 0"><b>❌ Lỗi SQL:</b> ${esc(typeof viMsg === 'function' ? viMsg(e.message, []) : e.message)}</div>`;
+    } finally {
+      labBusy = false;
+      if (rBtn) rBtn.disabled = false;
+      if (gBtn) gBtn.disabled = false;
+    }
   }
 
   function renderTextbookLesson(tr, cur, prevL, nextL) {
@@ -288,14 +466,13 @@ const LEARN = (() => {
           <div class="ws-exhead">
             <div><h3>${esc(ex.title || 'Ví dụ')}</h3>${ex.desc ? `<p class="ws-exdesc">${fmtProse(ex.desc)}</p>` : ''}</div>
             <div class="ws-exacts">
-              <button type="button" class="ws-btn-green sm" data-exinline="${ei}" title="Chạy trực tiếp và hiện bảng kết quả ngay bên dưới">▶ Chạy ngay</button>
-              <button type="button" class="sm" data-exstudio="${ei}" title="Đưa sang SQL Studio để sửa và chạy thêm">Mở Editor</button>
+              <button type="button" class="ws-btn-green sm" data-exinline="${ei}" title="Đưa vào khung thực hành bên dưới & chạy trực tiếp">▶ Thử ngay</button>
               <button type="button" class="sm" data-excopy="${ei}" title="Copy SQL">Copy</button>
             </div>
           </div>
           ${ex.setup ? `<div class="ws-setuplbl">Chuẩn bị bảng tạm:</div><pre class="lr-code lr-code-sm"><code>${hl(ex.setup)}</code></pre>` : ''}
           <pre class="lr-code ws-excode"><code>${hl(ex.sql)}</code></pre>
-          <div class="ws-liveout" id="wsLive${ei}">${ex.output ? `<div class="ws-outlbl">Kết quả mẫu:</div>${renderTableSimple(ex.output.cols, ex.output.rows)}` : ''}</div>
+          ${ex.output ? `<div class="ws-outlbl">Kết quả mẫu:</div>${renderTableSimple(ex.output.cols, ex.output.rows)}` : ''}
         </div>`;
       }
       if (sec.note) {
@@ -322,9 +499,12 @@ const LEARN = (() => {
       </section>`;
     }
 
+    toc.push({ id: 'ws-sec-lab', label: 'Thực hành SQL' });
+    html += renderLabSection(cur, tr);
+
     if (lvRef) {
       html += `<div class="ws-roadcta">
-        <div><b>Sẵn sàng luyện tập?</b><span>Làm ngay 100 bài thực hành kiểu LeetCode cho <b>Level ${lvRef}</b> (${esc(tr.name)}).</span></div>
+        <div><b>Muốn luyện chuyên sâu hơn?</b><span>Làm trọn bộ <b>100 bài thực hành kiểu LeetCode</b> cho <b>Level ${lvRef}</b> (${esc(tr.name)}).</span></div>
         <button type="button" class="ws-btn-green" id="wsGoRoadLv">Luyện 100 bài Level ${lvRef} »</button>
       </div>`;
     }
@@ -338,7 +518,8 @@ const LEARN = (() => {
     body.innerHTML = `<div class="ws-wrap"><article class="ws-article">${html}</article>${tocHtml}</div>`;
     body.scrollTop = 0;
 
-    // Bind events
+    mountLabEditor(body, tr, cur);
+
     const toggleDone = () => {
       if (doneSet.has(cur.id)) doneSet.delete(cur.id); else doneSet.add(cur.id);
       saveProg(); renderNav(); renderLesson();
@@ -351,10 +532,16 @@ const LEARN = (() => {
       b.onclick = () => { const el = document.getElementById(b.dataset.toc); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     });
     body.querySelectorAll('[data-exinline]').forEach(b => {
-      b.onclick = () => runInlineExample(tr, cur, examplesList[+b.dataset.exinline], +b.dataset.exinline);
-    });
-    body.querySelectorAll('[data-exstudio]').forEach(b => {
-      b.onclick = () => sendExampleToStudio(tr, cur, examplesList[+b.dataset.exstudio], true);
+      b.onclick = () => {
+        const ex = examplesList[+b.dataset.exinline];
+        if (ex && labEditor) {
+          labEditor.set(ex.sql);
+          labDrafts[cur.id] = ex.sql;
+          const sec = document.getElementById('ws-sec-lab');
+          if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          runLabSql(tr, cur, false, ex.setup || '');
+        }
+      };
     });
     body.querySelectorAll('[data-excopy]').forEach(b => {
       b.onclick = async () => {
@@ -391,12 +578,12 @@ const LEARN = (() => {
     }
   }
 
-  /* Fallback renderer cho PostGIS v1 (cấu trúc cũ) */
+  /* Legacy renderer cho PostGIS v1 (kèm luôn Embedded SQL Editor!) */
   function renderLegacyLesson(tr, cur, prevL, nextL) {
     const body = $('#lrBody'); if (!body) return;
     const done = doneSet.has(cur.id);
     let h = `<div class="ws-bread"><button type="button" class="ws-lnk" data-home="1">${esc(tr.name)}</button> / <span>${esc(cur.groupName)}</span></div>
-      <div class="ws-note info"><b>PostGIS v1:</b> Đang giữ nguyên bộ bài học cũ. Sẽ nâng cấp giáo trình PostGIS kiểu W3Schools ở bước tiếp theo.</div>
+      <div class="ws-note info"><b>PostGIS v1:</b> Đang giữ nguyên bộ bài học cũ. Sẽ nâng cấp full giáo trình PostGIS kiểu W3Schools ở bước tiếp theo.</div>
       <div class="ws-titlebar"><h1>${esc(cur.title)}</h1><span class="ws-lvltag de">${esc(cur.lvl)}</span></div>
       <div class="ws-pager top">
         <button type="button" class="ws-btn-green" ${prevL ? `data-go="${esc(prevL.id)}"` : 'disabled'}>❮ Bài trước</button>
@@ -405,17 +592,18 @@ const LEARN = (() => {
       </div>`;
     if (cur.when) h += `<div class="lr-sec lr-when"><div class="lr-st">Khi nào dùng</div><p>${fmtProse(cur.when)}</p></div>`;
     if (cur.explain?.length) h += `<div class="lr-sec"><div class="lr-st">Giải thích</div>${cur.explain.map(p => `<p>${fmtProse(p)}</p>`).join('')}</div>`;
-    if (cur.syntax) h += `<div class="lr-sec"><div class="lr-st">Cú pháp</div><pre class="lr-code"><code>${hl(cur.syntax)}</code></pre></div>`;
+    if (cur.syntax) h += `<div class="lr-sec"><div class="lr-st">Cú pháp</div><div class="ws-syntax"><pre class="lr-code"><code>${hl(cur.syntax)}</code></pre></div></div>`;
     if (cur.table) h += `<div class="lr-sec"><div class="ws-tblwrap"><table class="ws-tbl"><thead><tr>${cur.table.headers.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${cur.table.rows.map(r => `<tr>${r.map(c => `<td>${fmtProse(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
     if (cur.examples?.length) {
       cur.examples.forEach((ex, ei) => {
         h += `<div class="ws-exbox"><div class="ws-exhead"><div><h3>${esc(ex.title)}</h3>${ex.desc ? `<p class="ws-exdesc">${fmtProse(ex.desc)}</p>` : ''}</div>
-          <div class="ws-exacts"><button type="button" class="ws-btn-green sm" data-exstudio="${ei}">Mở Editor</button><button type="button" class="sm" data-excopy="${ei}">Copy</button></div></div>
+          <div class="ws-exacts"><button type="button" class="ws-btn-green sm" data-exinline="${ei}">▶ Thử ngay</button><button type="button" class="sm" data-excopy="${ei}">Copy</button></div></div>
           <pre class="lr-code"><code>${hl(ex.sql)}</code></pre></div>`;
       });
     }
     if (cur.pitfalls?.length) h += `<div class="ws-note warn"><b>Bẫy hay gặp:</b><ul>${cur.pitfalls.map(x => `<li>${fmtProse(x)}</li>`).join('')}</ul></div>`;
     if (cur.tips?.length) h += `<div class="ws-note tip"><b>Mẹo:</b><ul>${cur.tips.map(x => `<li>${fmtProse(x)}</li>`).join('')}</ul></div>`;
+    h += renderLabSection(cur, tr);
     h += `<div class="ws-pager bot">
       <button type="button" class="ws-btn-green" ${prevL ? `data-go="${esc(prevL.id)}"` : 'disabled'}>❮ Bài trước</button>
       <button type="button" class="ws-donebtn${done ? ' ok' : ''}" id="lrDoneBot">${done ? '✓ Đã học xong' : '○ Đánh dấu đã học'}</button>
@@ -424,22 +612,32 @@ const LEARN = (() => {
     body.innerHTML = `<div class="ws-wrap"><article class="ws-article">${h}</article></div>`;
     body.scrollTop = 0;
 
+    mountLabEditor(body, tr, cur);
+
     const toggleDone = () => { if (doneSet.has(cur.id)) doneSet.delete(cur.id); else doneSet.add(cur.id); saveProg(); renderNav(); renderLesson(); };
     if ($('#lrDoneTop', body)) $('#lrDoneTop', body).onclick = toggleDone;
     if ($('#lrDoneBot', body)) $('#lrDoneBot', body).onclick = toggleDone;
     body.querySelectorAll('[data-home]').forEach(b => { b.onclick = () => { curLessonId = null; curLessonByTrack[curTrackId] = null; renderNav(); renderOverview(tr); }; });
     body.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => goLesson(b.dataset.go); });
-    body.querySelectorAll('[data-exstudio]').forEach(b => { b.onclick = () => sendExampleToStudio(tr, cur, cur.examples[+b.dataset.exstudio], true); });
+    body.querySelectorAll('[data-exinline]').forEach(b => {
+      b.onclick = () => {
+        const ex = cur.examples[+b.dataset.exinline];
+        if (ex && labEditor) {
+          labEditor.set(ex.sql); labDrafts[cur.id] = ex.sql;
+          const sec = document.getElementById('ws-sec-lab');
+          if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          runLabSql(tr, cur, false, '');
+        }
+      };
+    });
     body.querySelectorAll('[data-excopy]').forEach(b => { b.onclick = async () => toast(await copyText(cur.examples[+b.dataset.excopy].sql) ? 'Đã copy SQL!' : 'Không copy được', 'ok'); });
   }
 
   function renderLesson() {
     const tr = getTrack(curTrackId); if (!tr) return;
     if (curLessonId === null) { renderOverview(tr); return; }
-    const groups = filteredGroups(tr);
-    const flat = groups.flatMap(g => g.lessons.map(l => ({ ...l, groupName: g.name, groupId: g.id, groupSummary: g.summary, groupLevelRef: g.levelRef })));
     const all = flatLessons(tr);
-    const cur = all.find(l => l.id === curLessonId) || flat[0];
+    const cur = all.find(l => l.id === curLessonId) || all[0];
     if (!cur) { renderOverview(tr); return; }
     curLessonId = cur.id;
     curLessonByTrack[curTrackId] = cur.id;
@@ -451,6 +649,7 @@ const LEARN = (() => {
   }
 
   function goLesson(id) {
+    destroyLabEditor();
     curLessonId = id;
     curLessonByTrack[curTrackId] = id;
     renderNav();
@@ -470,7 +669,7 @@ const LEARN = (() => {
       const existing = META.list.find(p => wantGis ? (p.engine === 'pg' && p.postgis) : p.engine === 'pg');
       const lbl = wantGis ? 'PostgreSQL + PostGIS' : 'PostgreSQL';
       const ok = await askConfirm(
-        `Ví dụ cần môi trường ${lbl}. ${existing ? `Mở database "${existing.name}"` : `Tạo database "${lbl} Lab"`} để chạy trực tiếp?`,
+        `Ví dụ cần môi trường ${lbl}. ${existing ? `Mở database "${existing.name}"` : `Tạo database "${lbl} Lab"`} để chạy trực tiếp ngay tại đây?`,
         { title: `Cần ${lbl}`, okText: existing ? 'Mở ngay' : 'Tạo ngay' }
       );
       if (!ok) return false;
@@ -488,36 +687,6 @@ const LEARN = (() => {
       }
     }
     return true;
-  }
-
-  async function runInlineExample(tr, lesson, ex, ei) {
-    const out = document.getElementById('wsLive' + ei);
-    if (!ex || !ex.sql || !out) return;
-    if (!hasRequiredSample(tr)) {
-      if (!(await ensureEngineAndSample(tr, lesson))) return;
-    }
-    const sqlClean = String(ex.sql).trim();
-    const isMutating = /\b(insert|update|delete|create|alter|drop|truncate|merge)\b/i.test(sqlClean.replace(/--[^\n]*/g, '').replace(/'[^']*'/g, ''));
-    out.innerHTML = '<div class="ws-outlbl">Đang chạy...</div>';
-    try {
-      const t0 = performance.now();
-      let resList = [];
-      if (isMutating || ex.setup) {
-        const body = [ex.setup, sqlClean].filter(Boolean).join(';\n').replace(/;+\s*$/, '');
-        const r = await ENG.exec(`BEGIN;\n${body};\nROLLBACK;`, false);
-        resList = r.results || [];
-        try { await ENG.exec('ROLLBACK;', false); } catch (_) {}
-      } else {
-        resList = (await ENG.exec(sqlClean, false)).results || [];
-      }
-      const ms = (performance.now() - t0).toFixed(1);
-      const last = resList[resList.length - 1];
-      out.innerHTML = `<div class="ws-outlbl live">✓ Kết quả chạy trực tiếp (${ms} ms · ${last ? last.values.length + ' dòng' : 'OK'}${isMutating || ex.setup ? ' · Đã tự ROLLBACK an toàn' : ''})</div>` +
-        (last ? renderTableSimple(last.columns, last.values.slice(0, 30)) : '<p class="hint" style="padding:4px 0">Câu lệnh thực thi thành công.</p>');
-    } catch (e) {
-      try { await ENG.exec('ROLLBACK;', false); } catch (_) {}
-      out.innerHTML = `<div class="ws-note warn"><b>Lỗi:</b> ${esc(e.message)}</div>`;
-    }
   }
 
   async function sendExampleToStudio(tr, lesson, ex, runNow) {
@@ -572,7 +741,9 @@ const LEARN = (() => {
   }
 
   function close() {
+    destroyLabEditor();
     if ($('#learnModal')) $('#learnModal').hidden = true;
+    if (typeof lastEd !== 'undefined' && typeof editors !== 'undefined' && editors.query) lastEd = editors.query;
   }
 
   function init() {
@@ -581,6 +752,7 @@ const LEARN = (() => {
       const b = e.target.closest('button[data-trk]'); if (!b) return;
       const tid = b.dataset.trk;
       if (tid === curTrackId) return;
+      destroyLabEditor();
       curTrackId = tid;
       try { await ensureTrackLoaded(tid); }
       catch (err) { toast(err.message, 'bad'); return; }
@@ -589,6 +761,7 @@ const LEARN = (() => {
     };
     $('#lrNav').onclick = e => {
       if (e.target.closest('button[data-home]')) {
+        destroyLabEditor();
         curLessonId = null; curLessonByTrack[curTrackId] = null;
         renderNav(); renderLesson(); return;
       }

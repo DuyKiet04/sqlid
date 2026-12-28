@@ -133,12 +133,17 @@ function initUI() {
     if (mod && e.key === '-') { e.preventDefault(); changeEditorFont(-1); return; }
     if (mod && e.key === '0') { e.preventDefault(); changeEditorFont(0); return; }
     if (e.key === 'Escape') {
-      if ($('#dlgModal') && !$('#dlgModal').hidden) closeDlg($('#dlgInpWrap').hidden ? false : null);
-      if (typeof LEARN !== 'undefined' && $('#learnModal') && !$('#learnModal').hidden) LEARN.close();
-      if (typeof PRACTICE !== 'undefined' && $('#practiceModal') && !$('#practiceModal').hidden) PRACTICE.close();
-      $$('.modal:not(.busy)').forEach(m => { m.hidden = true; });
-      $('#ctx').hidden = true; $('#themePop').hidden = true; $('#fxPop').hidden = true;
-      if ($('#dataPop')) $('#dataPop').hidden = true;
+      if ($('#dlgModal') && !$('#dlgModal').hidden) { closeDlg($('#dlgInpWrap').hidden ? false : null); return; }
+      if ($('#cmdModal') && !$('#cmdModal').hidden) { $('#cmdModal').hidden = true; return; }
+      const subModals = $$('.modal:not(.busy):not(.app-full)').filter(m => !m.hidden);
+      if (subModals.length) { subModals.forEach(m => { m.hidden = true; }); return; }
+      if (!$('#ctx').hidden || !$('#themePop').hidden || !$('#fxPop').hidden || ($('#dataPop') && !$('#dataPop').hidden)) {
+        $('#ctx').hidden = true; $('#themePop').hidden = true; $('#fxPop').hidden = true;
+        if ($('#dataPop')) $('#dataPop').hidden = true;
+        return;
+      }
+      if (typeof LEARN !== 'undefined' && $('#learnModal') && !$('#learnModal').hidden) { LEARN.close(); return; }
+      if (typeof PRACTICE !== 'undefined' && $('#practiceModal') && !$('#practiceModal').hidden) { PRACTICE.close(); return; }
     }
   });
   document.addEventListener('click', e => {
