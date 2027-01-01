@@ -2,46 +2,23 @@
 <html lang="vi" data-theme="vscode">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#11161f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SQLab" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest?v=17" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png" />
     <title>SQLab</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffe066%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff9a3c%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22b%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%232563eb%22/%3E%3Cstop offset=%221%22 stop-color=%22%230f2f66%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22url%28%23b%29%22/%3E%3Cellipse cx=%2230%22 cy=%2218%22 rx=%2215%22 ry=%226%22 fill=%22url%28%23a%29%22/%3E%3Cpath d=%22M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z%22 fill=%22%23ff4d6d%22 stroke=%22%23fff%22 stroke-width=%222.4%22/%3E%3Ccircle cx=%2246%22 cy=%2243.5%22 r=%222.8%22 fill=%22%23fff%22/%3E%3C/svg%3E"
-    />
-    <link rel="stylesheet" href="style.css?v=16" />
+    <link rel="stylesheet" href="style.css?v=17" />
   </head>
   <body>
     <header class="top">
       <div class="brand">
-        <svg class="logo" aria-hidden="true" viewBox="0 0 64 64">
-          <defs>
-            <linearGradient id="la" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#ffe066" />
-              <stop offset="1" stop-color="#ff9a3c" />
-            </linearGradient>
-            <linearGradient id="lb" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#2563eb" />
-              <stop offset="1" stop-color="#0f2f66" />
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" rx="15" fill="url(#lb)" />
-          <ellipse cx="30" cy="18" rx="15" ry="6" fill="url(#la)" />
-          <path
-            d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28"
-            fill="none"
-            stroke="#fff"
-            stroke-width="3"
-            stroke-linecap="round"
-          />
-          <path
-            d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z"
-            fill="#ff4d6d"
-            stroke="#fff"
-            stroke-width="2.4"
-          />
-          <circle cx="46" cy="43.5" r="2.8" fill="#fff" />
-        </svg>
+        <img src="icons/icon-192.png" class="logo logo-img" alt="SQLab" width="24" height="24" />
         <h1>SQL<span>ab</span></h1>
       </div>
       <div class="proj">
@@ -197,6 +174,10 @@
               title="Thu gọn / mở sidebar (Ctrl+B)"
             ></button>
           </div>
+        </div>
+        <div class="mob-appcard">
+          <img src="icons/icon-192.png" alt="SQLab" width="32" height="32" />
+          <div><b>SQLab Mobile</b><span id="mobNetStat">Đang kiểm tra mạng...</span></div>
         </div>
         <div class="mob-stabs" id="mobStabs" role="tablist" aria-label="Bảng công cụ">
           <button type="button" data-ms="tables" class="on">Bảng</button>
@@ -977,7 +958,7 @@
           <div class="fs-left">
             <button id="lrSideToggle" class="icon" data-ic="side" title="Thu gọn / mở thanh bên"></button>
             <div class="fs-brand">
-              <svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1e40af"/><ellipse cx="30" cy="18" rx="15" ry="6" fill="#ffd166"/><path d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z" fill="#ff4d6d" stroke="#fff" stroke-width="2.4"/></svg>
+              <img src="icons/icon-192.png" class="logo logo-img" alt="SQLab" width="22" height="22" />
               <span>SQLab</span>
             </div>
             <nav class="fs-nav" aria-label="Điều hướng SQLab">
@@ -1026,6 +1007,9 @@
       <button id="btnShare" data-ic="share">Chia sẻ code...</button>
       <button id="btnBackup" data-ic="cloud">Sao lưu &amp; Khôi phục...</button>
       <hr>
+      <button id="btnOfflinePack" data-ic="download" title="Lưu toàn bộ 5 file giáo trình và 30 gói bài tập để dùng khi mất mạng">Tải gói Offline (Full bài tập)</button>
+      <button id="btnInstallApp" data-ic="plus" hidden>Cài SQLab làm App</button>
+      <hr>
       <label class="chk" title="Mỗi lần chạy được bọc trong giao dịch, lỗi giữa chừng sẽ tự ROLLBACK"><input type="checkbox" id="atomic" checked> Giao dịch an toàn (Auto ROLLBACK)</label>
     </div>
     <div id="themePop" class="themepop" hidden></div>
@@ -1041,18 +1025,18 @@
     <div id="toasts" aria-live="polite"></div>
     <script src="sql-wasm.js"></script>
     <script src="wasm-data.js"></script>
-    <script src="util.js"></script>
+    <script src="util.js?v=17"></script>
     <script src="sql-lang.js"></script>
     <script src="learn.js"></script>
-    <script src="learn-ui.js?v=16"></script>
-    <script src="roadmap-index.js?v=15"></script>
-    <script src="practice-hub.js?v=15"></script>
+    <script src="learn-ui.js?v=17"></script>
+    <script src="roadmap-index.js?v=17"></script>
+    <script src="practice-hub.js?v=17"></script>
     <script src="explain-viz.js"></script>
     <script src="de-studio.js"></script>
     <script src="pipeline-lab.js"></script>
     <script src="gis-lint.js"></script>
     <script src="exporters.js"></script>
-    <script src="editor.js"></script>
+    <script src="editor.js?v=17"></script>
     <script src="grid.js"></script>
     <script src="map.js"></script>
     <script src="viz.js"></script>
@@ -1060,12 +1044,12 @@
     <script src="pg-engine.js"></script>
     <script src="duck-engine.js"></script>
     <script src="mysql-engine.js"></script>
-    <script src="samples.js?v=15"></script>
+    <script src="samples.js?v=17"></script>
     <script src="fx.js"></script>
     <script src="exercise.js"></script>
     <script src="app.js"></script>
     <script src="ui-explorer.js"></script>
-    <script src="ui-extra.js"></script>
-    <script src="boot.js?v=15"></script>
+    <script src="ui-extra.js?v=17"></script>
+    <script src="boot.js?v=17"></script>
   </body>
 </html>

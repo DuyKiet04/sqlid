@@ -57,6 +57,102 @@ function setMobView(v) {
   }
 }
 
+function syncEditorFontForViewport() {
+  if (isMobileView()) {
+    if (ED_FS < 16) {
+      setEditorMetrics(16);
+      if (editors.script) editors.script.paint();
+      if (editors.query) editors.query.paint();
+    }
+  } else {
+    const savedFs = parseInt(LS.get('sqlab_edfs', '13'), 10);
+    const want = (savedFs >= 11 && savedFs <= 20) ? savedFs : 13;
+    if (ED_FS !== want) {
+      setEditorMetrics(want);
+      if (editors.script) editors.script.paint();
+      if (editors.query) editors.query.paint();
+    }
+  }
+}
+
+let deferredInstallPrompt = null;
+function updateNetStatusUi() {
+  const el = $('#mobNetStat');
+  if (!el) return;
+  const offline = !navigator.onLine;
+  el.textContent = offline ? 'Đang offline · Dùng dữ liệu đã lưu' : 'Sẵn sàng · Hỗ trợ cài App Offline';
+  el.classList.toggle('off', offline);
+}
+function initMobileViewport() {
+  if (!window.visualViewport) return;
+  const vv = window.visualViewport;
+  const sync = () => {
+    if (!isMobileView()) {
+      document.body.classList.remove('kb-open');
+      document.documentElement.style.removeProperty('--vvh');
+      return;
+    }
+    const kb = window.innerHeight - vv.height > 140;
+    document.body.classList.toggle('kb-open', kb);
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+  };
+  vv.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', () => setTimeout(sync, 250));
+  sync();
+}
+function initPwa() {
+  updateNetStatusUi();
+  window.addEventListener('online', () => { updateNetStatusUi(); toast('Đã kết nối mạng trở lại', 'ok'); });
+  window.addEventListener('offline', () => { updateNetStatusUi(); toast('Đang offline — SQLite & bài đã lưu vẫn dùng bình thường', 'ok'); });
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = $('#btnInstallApp');
+    if (btn) btn.hidden = false;
+  });
+  if ($('#btnInstallApp')) {
+    $('#btnInstallApp').onclick = async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (_) {}
+      deferredInstallPrompt = null;
+      $('#btnInstallApp').hidden = true;
+    };
+  }
+
+  const canSw = 'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  if (canSw) {
+    navigator.serviceWorker.register('sw.js?v=17').then(reg => {
+      navigator.serviceWorker.addEventListener('message', ev => {
+        const d = ev.data || {};
+        const btn = $('#btnOfflinePack');
+        if (d.type === 'OFFLINE_PROGRESS') {
+          if (btn) btn.textContent = `Đang tải Offline... (${d.done}/${d.total})`;
+        } else if (d.type === 'OFFLINE_DONE') {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = d.fail === 0 ? `✓ Đã lưu full Offline (${d.ok}/${d.total})` : `Đã lưu ${d.ok}/${d.total} gói (thử lại)`;
+          }
+          toast(d.fail === 0 ? `Đã lưu full Offline (${d.ok} gói bài học & bài tập)!` : `Lưu được ${d.ok}/${d.total} gói (${d.fail} lỗi mạng)`, d.fail === 0 ? 'ok' : 'bad');
+        }
+      });
+      if ($('#btnOfflinePack')) {
+        $('#btnOfflinePack').onclick = async () => {
+          const worker = reg.active || navigator.serviceWorker.controller || reg.waiting || reg.installing;
+          if (!worker) return toast('Service Worker đang khởi tạo, thử lại sau 2 giây...', 'bad');
+          $('#btnOfflinePack').disabled = true;
+          $('#btnOfflinePack').textContent = 'Đang tải Offline...';
+          worker.postMessage({ type: 'CACHE_OFFLINE_PACK' });
+        };
+      }
+    }).catch(() => {});
+  } else if ($('#btnOfflinePack')) {
+    $('#btnOfflinePack').onclick = () => toast('Chế độ offline cần mở qua http://localhost hoặc https:// (không hỗ trợ file://)', 'bad');
+  }
+}
+
 function initUI() {
   $$('[data-ic]').forEach(el => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));
   setTheme(LS.get('sqlab_theme', 'vscode'));
@@ -70,7 +166,8 @@ function initUI() {
   if (typeof LEARN !== 'undefined') LEARN.init();
 
   const savedFs = parseInt(LS.get('sqlab_edfs', '13'), 10);
-  if (savedFs >= 11 && savedFs <= 20) setEditorMetrics(savedFs);
+  if (isMobileView()) setEditorMetrics(16);
+  else if (savedFs >= 11 && savedFs <= 20) setEditorMetrics(savedFs);
 
   editors.script = makeEditor($('#edScript'), {
     name: 'Script',
@@ -160,8 +257,13 @@ function initUI() {
     setSideTab(t);
     $$('#mobStabs button[data-ms]').forEach(x => x.classList.toggle('on', x === b));
   };
-  window.addEventListener('resize', () => { if (!isMobileView() && mobSideOpen) setMobSide(false); });
+  window.addEventListener('resize', () => {
+    if (!isMobileView() && mobSideOpen) setMobSide(false);
+    syncEditorFontForViewport();
+  });
   setMobView('sql');
+  initMobileViewport();
+  initPwa();
   $('#sTabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const min = $('#side').classList.contains('min'), cur = LS.get('sqlab_stab', 'tables');
@@ -302,7 +404,11 @@ function initUI() {
   $('#btnFx').onclick = e => { e.stopPropagation(); $('#themePop').hidden = true; if ($('#dataPop')) $('#dataPop').hidden = true; $('#fxPop').hidden = !$('#fxPop').hidden; };
   $('#sbFx').onclick = e => { e.stopPropagation(); $('#themePop').hidden = true; if ($('#dataPop')) $('#dataPop').hidden = true; $('#fxPop').hidden = !$('#fxPop').hidden; };
   $('#btnTheme').onclick = e => { e.stopPropagation(); $('#fxPop').hidden = true; if ($('#dataPop')) $('#dataPop').hidden = true; $('#themePop').hidden = !$('#themePop').hidden; };
-  $('#themePop').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) setTheme(b.dataset.t); };
+  $('#themePop').onclick = e => {
+    if (e.target.closest('.tp-close')) { $('#themePop').hidden = true; return; }
+    const b = e.target.closest('button[data-t]');
+    if (b) { setTheme(b.dataset.t); if (isMobileView()) $('#themePop').hidden = true; }
+  };
   $('#btnKeys').onclick = () => { $('#keysModal').hidden = false; };
   initBackup(); initShare();
   document.addEventListener('visibilitychange', () => { if (document.hidden && ENG) { ENG.flush(); flushTabs(); } });

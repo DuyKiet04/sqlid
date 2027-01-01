@@ -125,7 +125,7 @@ const ICONS = {
   pipe: '<rect x="1.5" y="2.5" width="4.5" height="3.5" rx=".8"/><rect x="10" y="2.5" width="4.5" height="3.5" rx=".8"/><rect x="5.8" y="10" width="4.5" height="3.5" rx=".8"/><path d="M6 4.2h4M8 6v4"/>'
 };
 const ic = n => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-const DARK_THEMES = new Set(['vscode', 'nord', 'everforest', 'mocha', 'midnight', 'dracula', 'tokyo', 'gruvbox']);
+const DARK_THEMES = new Set(['vscode', 'github', 'onedark', 'monokai', 'kanagawa', 'ayu', 'cobalt', 'nord', 'everforest', 'mocha', 'midnight', 'dracula', 'tokyo', 'gruvbox']);
 const isDarkTheme = () => DARK_THEMES.has(document.documentElement.dataset.theme);
 
 function toast(msg, cls) {

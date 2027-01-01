@@ -1,7 +1,13 @@
 'use strict';
 /* Giao diện phụ: màu chủ đề dịu mắt, hộp thoại in-app, bảng lệnh VS Code, chia sẻ, sao lưu/khôi phục */
 const THEMES = [
-  ['vscode', 'VS Code Dark+', '#1e1e1e', '#3794ff', 'dark'],
+  ['vscode', 'Slate Obsidian', '#0d1117', '#3b82f6', 'dark'],
+  ['github', 'GitHub Dimmed', '#22272e', '#539bf5', 'dark'],
+  ['onedark', 'One Dark Pro', '#282c34', '#61afef', 'dark'],
+  ['monokai', 'Monokai Pro', '#2d2a2e', '#ffd866', 'dark'],
+  ['kanagawa', 'Kanagawa Sóng', '#1f1f28', '#7e9cd8', 'dark'],
+  ['ayu', 'Ayu Mirage', '#1f2430', '#ffcc66', 'dark'],
+  ['cobalt', 'Cobalt2 Biển', '#193549', '#ffc600', 'dark'],
   ['nord', 'Nord Bắc Âu', '#2e3440', '#88c0d0', 'dark'],
   ['tokyo', 'Tokyo Night', '#1a1b26', '#7aa2f7', 'dark'],
   ['dracula', 'Dracula', '#282a36', '#bd93f9', 'dark'],
@@ -9,7 +15,11 @@ const THEMES = [
   ['everforest', 'Rừng dịu', '#272e33', '#a7c080', 'dark'],
   ['mocha', 'Catppuccin', '#1e1e2e', '#cba6f7', 'dark'],
   ['midnight', 'Đêm sâu', '#0d1326', '#7dd3fc', 'dark'],
+  ['ghlight', 'GitHub Light', '#f6f8fa', '#0969da', 'light'],
+  ['latte', 'Catppuccin Latte', '#eff1f5', '#1e66f5', 'light'],
   ['paper', 'Giấy ấm', '#faf8f2', '#2563eb', 'light'],
+  ['sand', 'Cát ấm', '#f4efe6', '#b45309', 'light'],
+  ['sakura', 'Sakura Phấn', '#fdf2f4', '#db2777', 'light'],
   ['solar', 'Solarized Cát', '#fdf6e3', '#268bd2', 'light'],
   ['rosepine', 'Rosé Dawn', '#faf4ed', '#b4637a', 'light'],
   ['ocean', 'Sáng dịu', '#f8fafc', '#0284c7', 'light'],
@@ -17,10 +27,15 @@ const THEMES = [
 ];
 function setTheme(t) {
   document.documentElement.dataset.theme = t; LS.set('sqlab_theme', t);
-  const sw = list => list.map(([k, n, bg, ac]) => `<button data-t="${k}" class="${k === t ? 'on' : ''}"><i style="background:linear-gradient(135deg,${bg} 66%,${ac} 66%)"></i><span>${n}</span></button>`).join('');
-  $('#themePop').innerHTML = '<h4>Màu chủ đề dịu mắt</h4>' +
-    '<div class="tgrp">Tối (Ít mỏi mắt)</div><div class="sw">' + sw(THEMES.filter(x => x[4] === 'dark')) + '</div>' +
-    '<div class="tgrp">Sáng (Không chói)</div><div class="sw">' + sw(THEMES.filter(x => x[4] === 'light')) + '</div>';
+  const sw = list => list.map(([k, n, bg, ac]) => `<button data-t="${k}" class="${k === t ? 'on' : ''}"><i style="background:linear-gradient(135deg,${bg} 62%,${ac} 62%)"></i><span>${n}</span></button>`).join('');
+  $('#themePop').innerHTML = '<div class="tp-head"><h4>Màu chủ đề (' + THEMES.length + ')</h4><button type="button" class="icon tp-close" aria-label="Đóng">×</button></div>' +
+    '<div class="tgrp">Tối (14 giao diện)</div><div class="sw">' + sw(THEMES.filter(x => x[4] === 'dark')) + '</div>' +
+    '<div class="tgrp">Sáng (9 giao diện)</div><div class="sw">' + sw(THEMES.filter(x => x[4] === 'light')) + '</div>';
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) {
+    const barCol = getComputedStyle(document.documentElement).getPropertyValue('--bar').trim();
+    if (barCol) tc.setAttribute('content', barCol);
+  }
   if (typeof FX !== 'undefined') FX.refreshPalette();
 }
 

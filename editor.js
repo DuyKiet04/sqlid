@@ -90,7 +90,7 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
       '<pre class="hl" aria-hidden="true"></pre>' +
       '<pre class="gh" aria-hidden="true"></pre>' +
       '<pre class="dg" aria-hidden="true"></pre>' +
-      '<textarea wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Trình soạn thảo SQL"></textarea>' +
+      '<textarea wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="enter" inputmode="text" aria-label="Trình soạn thảo SQL"></textarea>' +
       '<div class="ac" hidden></div>' +
       '<div class="sig" hidden></div>' +
       '<div class="tip" hidden></div>' +
@@ -114,9 +114,76 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
         '</div>' +
       '</div>' +
     '</div>' +
+    '<div class="mob-sqlkeys" role="toolbar" aria-label="Phím SQL nhanh"></div>' +
     '<button class="prob" hidden></button>';
 
   const edEl = host.firstChild, prob = host.lastChild;
+  const qkEl = host.querySelector('.mob-sqlkeys');
+  if (qkEl) {
+    const MOB_KEYS = [
+      ['▶', '__RUN__', 'Chạy SQL', 'qk-run'],
+      ['↶', '__UNDO__', 'Hoàn tác', 'qk-act'],
+      ['⇥', '  ', 'Thụt dòng', 'qk-act'],
+      ['()', '()', 'Ngoặc tròn', 'qk-sym', -1],
+      ["''", "''", 'Nháy đơn', 'qk-sym', -1],
+      [',', ',', 'Dấu phẩy', 'qk-sym'],
+      ['.', '.', 'Dấu chấm', 'qk-sym'],
+      ['_', '_', 'Gạch dưới', 'qk-sym'],
+      [';', ';', 'Chấm phẩy', 'qk-sym'],
+      ['*', '*', 'Sao', 'qk-sym'],
+      ['=', ' = ', 'Bằng', 'qk-sym'],
+      ['!=', ' != ', 'Khác', 'qk-sym'],
+      ['::', '::', 'Ép kiểu PG', 'qk-sym'],
+      ['%', '%', 'Phần trăm', 'qk-sym'],
+      ['--', '-- ', 'Ghi chú', 'qk-sym'],
+      ['SELECT', 'SELECT ', '', 'qk-kw'],
+      ['FROM', 'FROM ', '', 'qk-kw'],
+      ['WHERE', 'WHERE ', '', 'qk-kw'],
+      ['JOIN', 'JOIN ', '', 'qk-kw'],
+      ['ON', 'ON ', '', 'qk-kw'],
+      ['AND', 'AND ', '', 'qk-kw'],
+      ['OR', 'OR ', '', 'qk-kw'],
+      ['GROUP BY', 'GROUP BY ', '', 'qk-kw'],
+      ['ORDER BY', 'ORDER BY ', '', 'qk-kw'],
+      ['HAVING', 'HAVING ', '', 'qk-kw'],
+      ['LIMIT', 'LIMIT ', '', 'qk-kw'],
+      ['AS', 'AS ', '', 'qk-kw'],
+      ['WITH', 'WITH ', '', 'qk-kw'],
+      ['IS NULL', 'IS NULL', '', 'qk-kw'],
+      ['CASE', 'CASE WHEN  THEN  ELSE  END', '', 'qk-kw', -16],
+      ['ST_', 'ST_', 'Hàm PostGIS', 'qk-kw']
+    ];
+    qkEl.innerHTML = MOB_KEYS.map(([lbl, ins, tipTxt, cls], i) =>
+      `<button type="button" class="${cls}" data-qk="${i}" aria-label="${esc(tipTxt || lbl)}">${esc(lbl)}</button>`
+    ).join('');
+    let lastQkTs = 0;
+    const handleQk = e => {
+      const b = e.target.closest('button[data-qk]'); if (!b) return;
+      e.preventDefault();
+      const now = Date.now();
+      if (e.type === 'mousedown' && now - lastQkTs < 350) return;
+      lastQkTs = now;
+      const item = MOB_KEYS[+b.dataset.qk]; if (!item) return;
+      const val = item[1], move = item[4] || 0;
+      if (val === '__RUN__') { ta.blur(); onRun(); return; }
+      if (val === '__UNDO__') { ta.focus(); try { document.execCommand('undo'); } catch (_) {} schedPaint(); schedDiag(); return; }
+      const s = ta.selectionStart, en = ta.selectionEnd;
+      if ((val === '()' || val === "''") && s !== en) {
+        const sel = ta.value.slice(s, en);
+        put(val[0] + sel + val[1], s, en);
+        ta.setSelectionRange(s + 1, en + 1);
+      } else {
+        put(val, s, en);
+        if (move < 0) {
+          const p = ta.selectionStart + move;
+          ta.setSelectionRange(p, p);
+        }
+      }
+      schedPaint(); schedDiag(); notifyStatus(); updateSigHelp();
+    };
+    qkEl.addEventListener('pointerdown', handleQk);
+    qkEl.addEventListener('mousedown', handleQk);
+  }
   const [actline, gut, mk, pre, gh, dg, ta, acEl, sigEl, tip, ruler, findEl] = edEl.children;
   const fQ = $('.f-q', findEl), fR = $('.f-r', findEl), fRow = $('.f-rrow', findEl), fCnt = $('.fcnt', findEl);
   const fTog = $('.f-togrep', findEl), fCase = $('.f-case', findEl), fWord = $('.f-word', findEl), fRe = $('.f-re', findEl);
@@ -588,8 +655,16 @@ function makeEditor(host, { placeholder, onRun, onRunStmt, name }) {
     acEl.classList.toggle('wide', items.some(i => i.kind === 'fn' && (i.detail || '').length > 30));
     acEl.hidden = false; acEl.scrollTop = 0;
     const p = caretXY(c.wstart), h = Math.min(items.length, 8) * 24 + 8;
-    acEl.style.left = clamp(p.x, 0, Math.max(0, edEl.clientWidth - 280)) + 'px';
-    acEl.style.top = (p.y + h > edEl.clientHeight && p.y - LH - h > 0 ? p.y - LH - h : p.y) + 'px';
+    if (window.innerWidth <= 900) {
+      const top = p.y + Math.min(items.length, 6) * 32 + 8 > edEl.clientHeight && p.y - LH > 140
+        ? Math.max(4, p.y - LH - Math.min(items.length, 6) * 32 - 8)
+        : Math.max(4, p.y);
+      acEl.style.left = '6px';
+      acEl.style.top = top + 'px';
+    } else {
+      acEl.style.left = clamp(p.x, 0, Math.max(0, edEl.clientWidth - 280)) + 'px';
+      acEl.style.top = (p.y + h > edEl.clientHeight && p.y - LH - h > 0 ? p.y - LH - h : p.y) + 'px';
+    }
     paintGhost();
   }
   function put(text, start, end) {

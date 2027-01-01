@@ -45,7 +45,7 @@ const PRACTICE = (() => {
     if (mobSolveTab === 'res' && resTab === 'map' && phMap) setTimeout(() => phMap && phMap.refresh(), 50);
   }
   let curProbId = null;
-  const LOGO_SVG = '<svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1e40af"/><ellipse cx="30" cy="18" rx="15" ry="6" fill="#ffd166"/><path d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z" fill="#ff4d6d" stroke="#fff" stroke-width="2.4"/></svg>';
+  const LOGO_SVG = '<img src="icons/icon-192.png" class="logo logo-img" alt="SQLab" width="22" height="22" />';
   let leftTab = 'desc';   // 'desc' | 'tables' | 'theory' | 'hints' | 'sol'
   let resTab = 'out';     // 'out' | 'map' | 'diff' | 'subs'
   let phEditor = null;
@@ -92,7 +92,7 @@ const PRACTICE = (() => {
     if (loadedChunks.has(ck)) return loadedChunks.get(ck);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=15';
+      s.src = src + '?v=17';
       s.onload = () => res(window.PRACTICE_CHUNKS[ck] || null);
       s.onerror = () => { loadedChunks.delete(ck); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
@@ -519,7 +519,7 @@ const PRACTICE = (() => {
     }
 
     host.innerHTML = `
-      <header class="fs-head ph-top">
+      <header class="fs-head ph-top ph-roadtop">
         <div class="fs-left">
           <button type="button" class="icon" id="phSideToggle" title="Thu gọn / mở thanh bên">${ic('side')}</button>
           <div class="fs-brand">${LOGO_SVG}<span>SQLab</span></div>
@@ -528,17 +528,21 @@ const PRACTICE = (() => {
             <button type="button" class="on" aria-current="page">Lộ trình</button>
             <button type="button" id="phGoLearn" title="Mở Giáo trình ôn tập (F2)">Kiến thức</button>
           </nav>
-          <div class="ph-trkseg" role="group" aria-label="Chọn lộ trình">
+          <div class="ph-trkseg ph-trk-desk" role="group" aria-label="Chọn lộ trình">
             <button type="button" data-trk="pg" class="${track === 'pg' ? 'on' : ''}">PostgreSQL</button>
             <button type="button" data-trk="gis" class="gis${track === 'gis' ? ' on' : ''}">PostGIS</button>
           </div>
         </div>
-        <div class="fs-center">
-          <input id="phSearch" placeholder="Tìm nhanh bài tập (mã, tên, tag...) xuyên các Level..." value="${esc(searchQ)}" aria-label="Tìm bài tập" />
+        <div class="fs-center ph-roadctrl">
+          <div class="ph-trkseg ph-trk-mob" role="group" aria-label="Chọn lộ trình">
+            <button type="button" data-trk="pg" class="${track === 'pg' ? 'on' : ''}">PG</button>
+            <button type="button" data-trk="gis" class="gis${track === 'gis' ? ' on' : ''}">GIS</button>
+          </div>
+          <input id="phSearch" placeholder="Tìm bài tập (mã, tên, tag...)..." value="${esc(searchQ)}" aria-label="Tìm bài tập" />
         </div>
         <div class="fs-right ph-topacts">
           <span class="ph-prog" title="Tổng số bài đã Accepted trên các Level đã tải">${acTotal}/${allLoaded.length} AC · ${totalPct}%</span>
-          <button class="sm" id="phSeedBtn">${hasDb ? `✓ ${dsKey}` : `⚡ Nạp ${dsKey}`}</button>
+          <button class="sm" id="phSeedBtn" aria-label="${hasDb ? `Đã nạp ${dsKey}` : `Nạp ${dsKey}`}" title="${hasDb ? `Đã nạp ${dsKey}` : `Nạp ${dsKey}`}">${ic('spark')}<span class="ph-seed-txt">${hasDb ? `✓ ${dsKey}` : `Nạp ${dsKey}`}</span></button>
           <button class="icon" id="phCloseBtn" title="Đóng về SQL Studio (Esc)">${ic('x')}</button>
         </div>
       </header>

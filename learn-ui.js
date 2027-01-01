@@ -58,7 +58,7 @@ const LEARN = (() => {
     if (loadedScripts.has(src)) return loadedScripts.get(src);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=16';
+      s.src = src + '?v=17';
       s.onload = () => res();
       s.onerror = () => { loadedScripts.delete(src); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
