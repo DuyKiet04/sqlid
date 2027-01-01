@@ -16,6 +16,47 @@ function changeEditorFont(delta) {
   syncStatusBar();
 }
 
+function isMobileView() { return window.innerWidth <= 900; }
+let mobView = 'sql'; // 'sql' | 'script' | 'res'
+let mobSideOpen = false;
+function setMobSide(open) {
+  mobSideOpen = !!open && isMobileView();
+  document.body.classList.toggle('mob-side-open', mobSideOpen);
+  if ($('#mobBackdrop')) $('#mobBackdrop').hidden = !mobSideOpen;
+  if (mobSideOpen && $('#side')) $('#side').classList.remove('min');
+  if ($('#mobNav')) {
+    $$('#mobNav button[data-mob]').forEach(b => {
+      const m = b.dataset.mob;
+      b.classList.toggle('on', mobSideOpen ? m === 'side' : m === (mobView === 'res' ? 'res' : 'sql'));
+    });
+  }
+  if (mobSideOpen && $('#mobStabs')) {
+    const cur = LS.get('sqlab_stab', 'tables');
+    $$('#mobStabs button[data-ms]').forEach(b => b.classList.toggle('on', b.dataset.ms === cur));
+  }
+}
+function setMobView(v) {
+  mobView = (v === 'script' || v === 'res') ? v : 'sql';
+  document.body.classList.remove('mob-sql', 'mob-script', 'mob-res');
+  document.body.classList.add('mob-' + mobView);
+  if ($('#mobEdSeg')) {
+    $$('#mobEdSeg button[data-med]').forEach(b => b.classList.toggle('on', b.dataset.med === mobView));
+  }
+  if (!mobSideOpen && $('#mobNav')) {
+    $$('#mobNav button[data-mob]').forEach(b => {
+      const m = b.dataset.mob;
+      b.classList.toggle('on', m === (mobView === 'res' ? 'res' : 'sql'));
+    });
+  }
+  if (mobView === 'res') {
+    if ($('#bottom')) $('#bottom').classList.remove('min');
+    if (typeof mapShown === 'function' && mapShown() && mapView) setTimeout(() => mapView.refresh(), 50);
+  } else if (isMobileView()) {
+    const ed = mobView === 'script' ? editors.script : editors.query;
+    if (ed && ed.paint) setTimeout(() => ed.paint(), 30);
+  }
+}
+
 function initUI() {
   $$('[data-ic]').forEach(el => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));
   setTheme(LS.get('sqlab_theme', 'vscode'));
@@ -70,12 +111,14 @@ function initUI() {
 
   $('#atomic').checked = LS.get('sqlab_atomic', '1') === '1';
   $('#atomic').onchange = e => { LS.set('sqlab_atomic', e.target.checked ? '1' : '0'); syncStatusBar(); };
-  $('#runScript').onclick = () => run('Script'); $('#runQuery').onclick = () => run('Query'); $('#explainQ').onclick = explainRun;
+  $('#runScript').onclick = () => { run('Script'); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
+  $('#runQuery').onclick = () => { run('Query'); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
+  $('#explainQ').onclick = () => { explainRun(); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
   if ($('#stopQuery')) $('#stopQuery').onclick = () => typeof cancelRunningQuery === 'function' && cancelRunningQuery();
-  if ($('#btnPlan')) $('#btnPlan').onclick = () => typeof EXPLAIN_VIZ !== 'undefined' && EXPLAIN_VIZ.runExplainForSql(editors.query.stmtAtCursor() || editors.query.sql());
-  if ($('#btnCteDbg')) $('#btnCteDbg').onclick = () => editors.query.debugCte();
-  $('#runStmtL').onclick = () => runCurrentStmt(editors.script);
-  $('#runStmtR').onclick = () => runCurrentStmt(editors.query);
+  if ($('#btnPlan')) $('#btnPlan').onclick = () => { if (typeof EXPLAIN_VIZ !== 'undefined') EXPLAIN_VIZ.runExplainForSql(editors.query.stmtAtCursor() || editors.query.sql()); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
+  if ($('#btnCteDbg')) $('#btnCteDbg').onclick = () => { editors.query.debugCte(); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
+  $('#runStmtL').onclick = () => { runCurrentStmt(editors.script); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
+  $('#runStmtR').onclick = () => { runCurrentStmt(editors.query); if (isMobileView()) { setMobSide(false); setMobView('res'); } };
   $('#fmtL').onclick = () => editors.script.format(); $('#fmtR').onclick = () => editors.query.format();
   $('#findL').onclick = () => editors.script.openFind(false);
   $('#findR').onclick = () => editors.query.openFind(false);
@@ -96,7 +139,29 @@ function initUI() {
   setMin(LS.get('sqlab_min', '0') === '1'); setSideTab(LS.get('sqlab_stab', 'tables'));
   if (LS.get('sqlab_bmin', '0') === '1') setBottomMin(true);
   if (typeof EX !== 'undefined') EX.init();
-  $('#sToggle').onclick = () => setMin(!$('#side').classList.contains('min'));
+  $('#sToggle').onclick = () => { if (isMobileView()) setMobSide(false); else setMin(!$('#side').classList.contains('min')); };
+  if ($('#mobBackdrop')) $('#mobBackdrop').onclick = () => setMobSide(false);
+  if ($('#mobNav')) $('#mobNav').onclick = e => {
+    const b = e.target.closest('button[data-mob]'); if (!b) return;
+    const m = b.dataset.mob;
+    if (m === 'side') setMobSide(!mobSideOpen);
+    else if (m === 'sql') { setMobSide(false); setMobView(mobView === 'script' ? 'script' : 'sql'); }
+    else if (m === 'res') { setMobSide(false); setMobView('res'); }
+    else if (m === 'practice') { setMobSide(false); if (typeof PRACTICE !== 'undefined') PRACTICE.open(); }
+    else if (m === 'learn') { setMobSide(false); if (typeof LEARN !== 'undefined') LEARN.open(); }
+  };
+  if ($('#mobEdSeg')) $('#mobEdSeg').onclick = e => {
+    const b = e.target.closest('button[data-med]'); if (!b) return;
+    setMobView(b.dataset.med);
+  };
+  if ($('#mobStabs')) $('#mobStabs').onclick = e => {
+    const b = e.target.closest('button[data-ms]'); if (!b) return;
+    const t = b.dataset.ms;
+    setSideTab(t);
+    $$('#mobStabs button[data-ms]').forEach(x => x.classList.toggle('on', x === b));
+  };
+  window.addEventListener('resize', () => { if (!isMobileView() && mobSideOpen) setMobSide(false); });
+  setMobView('sql');
   $('#sTabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const min = $('#side').classList.contains('min'), cur = LS.get('sqlab_stab', 'tables');
@@ -142,6 +207,7 @@ function initUI() {
         if ($('#dataPop')) $('#dataPop').hidden = true;
         return;
       }
+      if (mobSideOpen) { setMobSide(false); return; }
       if (typeof LEARN !== 'undefined' && $('#learnModal') && !$('#learnModal').hidden) { LEARN.close(); return; }
       if (typeof PRACTICE !== 'undefined' && $('#practiceModal') && !$('#practiceModal').hidden) { PRACTICE.close(); return; }
     }
@@ -155,7 +221,14 @@ function initUI() {
   $$('.modal').forEach(m => m.addEventListener('mousedown', e => { if (e.target === m && !m.classList.contains('busy') && m.id !== 'dlgModal' && m.id !== 'cmdModal') m.hidden = true; }));
   $$('.mclose').forEach(b => { b.onclick = () => { b.closest('.modal').hidden = true; }; });
 
-  $('#treeBody').onclick = onTreeClick; $('#treeBody').oncontextmenu = onTreeContext;
+  $('#treeBody').onclick = e => {
+    onTreeClick(e);
+    if (isMobileView()) {
+      const act = e.target.closest('[data-a]');
+      if (act && act.dataset.a === 'data') { setMobSide(false); setMobView('script'); }
+      else if (act && (act.dataset.a === 'sel' || act.dataset.a === 'ins')) { setMobSide(false); setMobView('sql'); }
+    }
+  }; $('#treeBody').oncontextmenu = onTreeContext;
   $('#treeBody').ondblclick = e => { const r = e.target.closest('.tbrow'), l = e.target.closest('.leaf[data-a="fn"]'); if (r && !e.target.closest('button')) { const tb = r.closest('.tb'); openInspector(tb.dataset.t, tb.dataset.s); } else if (l) (lastEd || editors.query).insert(l.dataset.v + '('); };
   $('#tFilter').oninput = renderTree; $('#hFilter').oninput = renderHist; $('#rFilter').oninput = renderRef;
   $('#btnRefresh').onclick = () => wasmReady() && refreshSchema();
@@ -195,7 +268,7 @@ function initUI() {
   $('#dReload').onclick = refreshSchema;
   $('#dSelect').onclick = () => selectFrom(lAct.slice(2), defSch());
   $('#dInspect').onclick = () => openInspector(lAct.slice(2), defSch());
-  $('#dMap').onclick = () => { if (!lastData) return; setResults([lastData], '', '', null); showBottom('map'); };
+  $('#dMap').onclick = () => { if (!lastData) return; setResults([lastData], '', '', null); showBottom('map'); if (isMobileView()) setMobView('res'); };
   $('#dDrop').onclick = async () => {
     const m = schema.find(x => x.name === lAct.slice(2)); if (!m) return;
     if (!(await askConfirm(`Xóa ${m.type === 'view' ? 'view' : 'bảng'} "${m.name}" và toàn bộ dữ liệu?`, { title: 'Xóa dữ liệu', okText: 'Xóa', danger: true }))) return;

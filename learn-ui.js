@@ -28,8 +28,18 @@ const LEARN = (() => {
   let searchQ = '';
   let lvlFilter = 'ALL'; // 'ALL' | 'Cơ bản' | 'Trung cấp' | 'Nâng cao'
   let sideCollapsed = false;
+  let mobSideOpen = false;
   let openChaps = new Set();
   const loadedScripts = new Map();
+  const isMobile = () => window.innerWidth <= 900;
+  function syncMobDrawer() {
+    const side = $('#lrSide'), bd = $('#lrBackdrop');
+    if (side) {
+      side.classList.toggle('mob-open', mobSideOpen && isMobile());
+      if (mobSideOpen && isMobile()) side.classList.remove('min');
+    }
+    if (bd) bd.hidden = !(mobSideOpen && isMobile());
+  }
 
   const saveProg = () => { (typeof wsSet === 'function' ? wsSet : LS.set)(PROG_KEY, JSON.stringify([...doneSet])); };
   const saveQuizOk = () => { (typeof wsSet === 'function' ? wsSet : LS.set)(QUIZ_OK_KEY, JSON.stringify([...quizOkSet])); };
@@ -48,7 +58,7 @@ const LEARN = (() => {
     if (loadedScripts.has(src)) return loadedScripts.get(src);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=14';
+      s.src = src + '?v=16';
       s.onload = () => res();
       s.onerror = () => { loadedScripts.delete(src); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
@@ -165,8 +175,9 @@ const LEARN = (() => {
     const smpBtn = $('#lrSampleTop');
     if (smpBtn) {
       const isGis = curTrackId === 'pgis';
-      smpBtn.textContent = isGis ? '⚡ Nạp gis_roadmap' : '⚡ Nạp pg_roadmap';
+      smpBtn.innerHTML = ic('spark') + '<span class="lr-smp-txt">' + (isGis ? 'Nạp gis_roadmap' : 'Nạp pg_roadmap') + '</span>';
       smpBtn.title = isGis ? 'Nạp bộ dữ liệu chuẩn 7 bảng PostGIS (gis_roadmap)' : 'Nạp bộ dữ liệu chuẩn 12 bảng PostgreSQL (pg_roadmap)';
+      smpBtn.setAttribute('aria-label', isGis ? 'Nạp gis_roadmap' : 'Nạp pg_roadmap');
     }
   }
 
@@ -652,6 +663,7 @@ const LEARN = (() => {
     destroyLabEditor();
     curLessonId = id;
     curLessonByTrack[curTrackId] = id;
+    if (isMobile()) { mobSideOpen = false; syncMobDrawer(); }
     renderNav();
     renderLesson();
   }
@@ -716,7 +728,9 @@ const LEARN = (() => {
     const modal = $('#learnModal'); if (!modal) return;
     if (typeof PRACTICE !== 'undefined' && $('#practiceModal') && !$('#practiceModal').hidden) PRACTICE.close();
     modal.hidden = false;
+    mobSideOpen = false;
     if ($('#lrSide')) $('#lrSide').classList.toggle('min', sideCollapsed);
+    syncMobDrawer();
     const auto = activeEngineTrackId();
     if (opts.track === 'pg' || opts.track === 'pgis') curTrackId = opts.track;
     else if (lastAutoTrack !== auto) curTrackId = auto;
@@ -742,6 +756,8 @@ const LEARN = (() => {
 
   function close() {
     destroyLabEditor();
+    mobSideOpen = false;
+    syncMobDrawer();
     if ($('#learnModal')) $('#learnModal').hidden = true;
     if (typeof lastEd !== 'undefined' && typeof editors !== 'undefined' && editors.query) lastEd = editors.query;
   }
@@ -757,12 +773,14 @@ const LEARN = (() => {
       try { await ensureTrackLoaded(tid); }
       catch (err) { toast(err.message, 'bad'); return; }
       curLessonId = curLessonByTrack[tid] ?? null;
+      if (isMobile()) { mobSideOpen = false; syncMobDrawer(); }
       render();
     };
     $('#lrNav').onclick = e => {
       if (e.target.closest('button[data-home]')) {
         destroyLabEditor();
         curLessonId = null; curLessonByTrack[curTrackId] = null;
+        if (isMobile()) { mobSideOpen = false; syncMobDrawer(); }
         renderNav(); renderLesson(); return;
       }
       const b = e.target.closest('button[data-les]'); if (!b) return;
@@ -780,9 +798,12 @@ const LEARN = (() => {
     if ($('#lrGoStudio')) $('#lrGoStudio').onclick = close;
     if ($('#lrGoPractice')) $('#lrGoPractice').onclick = () => { close(); if (typeof PRACTICE !== 'undefined') PRACTICE.open({ track: curTrackId === 'pgis' ? 'gis' : 'pg' }); };
     if ($('#lrSideToggle')) $('#lrSideToggle').onclick = () => {
+      if (isMobile()) { mobSideOpen = !mobSideOpen; syncMobDrawer(); return; }
       sideCollapsed = !sideCollapsed;
       if ($('#lrSide')) $('#lrSide').classList.toggle('min', sideCollapsed);
     };
+    if ($('#lrBackdrop')) $('#lrBackdrop').onclick = () => { mobSideOpen = false; syncMobDrawer(); };
+    window.addEventListener('resize', () => { if (!isMobile() && mobSideOpen) { mobSideOpen = false; syncMobDrawer(); } });
   }
 
   return { init, open, close, render, activeEngineTrackId, findLessonById };

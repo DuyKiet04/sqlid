@@ -20,7 +20,30 @@ const PRACTICE = (() => {
   let stFilter = 'ALL';   // 'ALL' | 'todo' | 'ac' | 'review'
   let searchQ = '';
   let sideCollapsed = false;
+  let mobSideOpen = false;
+  let mobSolveTab = 'desc'; // 'desc' | 'code' | 'res'
   let chkOpen = false;
+  const isMobile = () => window.innerWidth <= 900;
+  function syncMobDrawer(host) {
+    const root = host || $('#phRoot'); if (!root) return;
+    const side = $('#phSide', root), bd = $('#phBackdrop', root);
+    if (side) {
+      side.classList.toggle('mob-open', mobSideOpen && isMobile());
+      if (mobSideOpen && isMobile()) side.classList.remove('min');
+    }
+    if (bd) bd.hidden = !(mobSideOpen && isMobile());
+  }
+  function syncMobSolveTab(host) {
+    const root = host || $('#phRoot'); if (!root) return;
+    const solve = $('.ph-solve', root);
+    if (solve) {
+      solve.classList.remove('mob-t-desc', 'mob-t-code', 'mob-t-res');
+      solve.classList.add('mob-t-' + mobSolveTab);
+    }
+    root.querySelectorAll('#phMobTabs button[data-mt]').forEach(b => b.classList.toggle('on', b.dataset.mt === mobSolveTab));
+    if (mobSolveTab === 'code' && phEditor && phEditor.paint) setTimeout(() => phEditor && phEditor.paint(), 30);
+    if (mobSolveTab === 'res' && resTab === 'map' && phMap) setTimeout(() => phMap && phMap.refresh(), 50);
+  }
   let curProbId = null;
   const LOGO_SVG = '<svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1e40af"/><ellipse cx="30" cy="18" rx="15" ry="6" fill="#ffd166"/><path d="M15 18v10c0 3.3 6.7 6 15 6s15-2.7 15-6V18M15 28v10c0 3.3 6.7 6 15 6s15-2.7 15-6V28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M46 36c-4.4 0-8 3.4-8 7.7 0 5.6 8 12.3 8 12.3s8-6.7 8-12.3c0-4.3-3.6-7.7-8-7.7z" fill="#ff4d6d" stroke="#fff" stroke-width="2.4"/></svg>';
   let leftTab = 'desc';   // 'desc' | 'tables' | 'theory' | 'hints' | 'sol'
@@ -69,7 +92,7 @@ const PRACTICE = (() => {
     if (loadedChunks.has(ck)) return loadedChunks.get(ck);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=14';
+      s.src = src + '?v=15';
       s.onload = () => res(window.PRACTICE_CHUNKS[ck] || null);
       s.onerror = () => { loadedChunks.delete(ck); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
@@ -323,6 +346,7 @@ const PRACTICE = (() => {
         lastOutHtml = `<div class="ph-runmeta">Chạy xong trong <b>${ms.toFixed(1)} ms</b> · ${last ? last.values.length + ' dòng' : 'Không trả bảng'}${safeNote}</div>` + (last ? renderTableHtml(last) : '<p class="empty">Câu lệnh thực thi thành công.</p>');
         resTab = (track === 'gis' && last && last.geo && last.geo.length) ? 'map' : 'out';
         paintResultPane();
+        if (isMobile()) { mobSolveTab = 'res'; syncMobSolveTab($('#phRoot')); }
       } else {
         const out = prob.type === 'state' ? await gradeState(sql, prob) : prob.type === 'plan' ? await gradePlan(sql, prob) : await gradeQuery(sql, prob);
         lastVerdict = out.pass ? 'AC' : 'WA';
@@ -338,6 +362,7 @@ const PRACTICE = (() => {
         resTab = 'diff';
         paintResultPane();
         syncSolveHeader();
+        if (isMobile()) { mobSolveTab = 'res'; syncMobSolveTab($('#phRoot')); }
         toast(out.pass ? `AC! Đạt câu ${prob.id} (${out.ms.toFixed(1)} ms)` : `Chưa khớp ở câu ${prob.id} — xem tab Diff Đáp án`, out.pass ? 'ok' : 'bad');
       }
     } catch (e) {
@@ -350,6 +375,7 @@ const PRACTICE = (() => {
       else { lastOutHtml = errHtml; resTab = 'out'; }
       paintResultPane();
       syncSolveHeader();
+      if (isMobile()) { mobSolveTab = 'res'; syncMobSolveTab($('#phRoot')); }
     } finally {
       phBusy = false;
       setSolveBtnsDisabled(false);
@@ -517,6 +543,7 @@ const PRACTICE = (() => {
         </div>
       </header>
       <div class="ph-road">
+        <div id="phBackdrop" class="mob-backdrop" hidden></div>
         <aside class="ph-side${sideCollapsed ? ' min' : ''}" id="phSide">
           <div class="fs-shead"><span>${track === 'gis' ? 'PostGIS 11 Level' : 'PostgreSQL 11 Level'}</span><b>${totalPct}%</b></div>
           <div class="ph-ovbox">
@@ -547,6 +574,7 @@ const PRACTICE = (() => {
         curLevel = curLevelByTrack[track] || 1;
         diffFilter = 'ALL';
         searchQ = '';
+        mobSideOpen = false;
         destroyPhMap();
         tablePreviewCache.clear();
         openTables.clear();
@@ -556,9 +584,11 @@ const PRACTICE = (() => {
       };
     });
     $('#phSideToggle', host).onclick = () => {
+      if (isMobile()) { mobSideOpen = !mobSideOpen; syncMobDrawer(host); return; }
       sideCollapsed = !sideCollapsed;
       if ($('#phSide', host)) $('#phSide', host).classList.toggle('min', sideCollapsed);
     };
+    if ($('#phBackdrop', host)) $('#phBackdrop', host).onclick = () => { mobSideOpen = false; syncMobDrawer(host); };
     $('#phSeedBtn', host).onclick = async () => { if (await ensurePgRoadmap()) renderRoadmap(); };
     if ($('#phSeedTop', host)) $('#phSeedTop', host).onclick = async () => { if (await ensurePgRoadmap()) renderRoadmap(); };
     if ($('#phOpenTheory', host)) $('#phOpenTheory', host).onclick = () => {
@@ -584,6 +614,7 @@ const PRACTICE = (() => {
         curLevel = +b.dataset.lv;
         diffFilter = 'ALL';
         searchQ = '';
+        mobSideOpen = false;
         const meta = levelMeta(curLevel);
         if (meta.ready) { try { await loadChunkForLevel(curLevel); } catch (e) { toast(e.message, 'bad'); } }
         renderRoadmap();
@@ -895,7 +926,7 @@ const PRACTICE = (() => {
     const prob = findProblem(pid); if (!prob) return;
     destroyPhMap();
     lastResObj = null;
-    view = 'solve'; curProbId = prob.id; curLevel = prob.level; leftTab = tab; resTab = 'out';
+    view = 'solve'; curProbId = prob.id; curLevel = prob.level; leftTab = tab; resTab = 'out'; mobSolveTab = 'desc'; mobSideOpen = false;
     lastVerdict = null;
     lastOutHtml = '<p class="empty">Bấm <b>Chạy thử (Ctrl+Enter)</b> để xem kết quả hoặc <b>Nộp bài</b> để chấm tự động.</p>';
     lastDiffHtml = '<p class="empty">Chưa có lần nộp bài nào cho câu này.</p>';
@@ -925,7 +956,12 @@ const PRACTICE = (() => {
           <button class="icon" id="phCloseBtn" title="Đóng về SQL Studio (Esc)">${ic('x')}</button>
         </div>
       </header>
-      <div class="ph-solve">
+      <div class="ph-mobtabs" id="phMobTabs" role="tablist" aria-label="Chuyển khung làm bài">
+        <button type="button" data-mt="desc" class="on">Đề bài</button>
+        <button type="button" data-mt="code">Code SQL</button>
+        <button type="button" data-mt="res">Kết quả</button>
+      </div>
+      <div class="ph-solve mob-t-${mobSolveTab}">
         <section class="ph-left">
           <div class="tabs" id="phLeftTabs">
             <button data-lt="desc" class="${leftTab === 'desc' ? 'on' : ''}">Đề bài</button>
@@ -981,6 +1017,11 @@ const PRACTICE = (() => {
     if (nextP) $('#phNextP', host).onclick = () => openProblem(nextP.id, 'desc');
     $('#phLeftTabs', host).onclick = e => { const b = e.target.closest('button[data-lt]'); if (b) { leftTab = b.dataset.lt; paintLeftPane(); } };
     $('#phResTabs', host).onclick = e => { const b = e.target.closest('button[data-rt]'); if (b) { resTab = b.dataset.rt; paintResultPane(); } };
+    if ($('#phMobTabs', host)) $('#phMobTabs', host).onclick = e => {
+      const b = e.target.closest('button[data-mt]'); if (!b) return;
+      mobSolveTab = b.dataset.mt;
+      syncMobSolveTab(host);
+    };
     $('#phRunBtn', host).onclick = () => runUserSql(false);
     $('#phSubBtn', host).onclick = () => runUserSql(true);
     $('#phResetBtn', host).onclick = () => { phEditor.set(prob.starter || ''); state.drafts[prob.id] = prob.starter || ''; saveSoon(); };
@@ -989,7 +1030,8 @@ const PRACTICE = (() => {
     paintLeftPane();
     paintResultPane();
     syncSolveHeader();
-    phEditor.ta.focus();
+    syncMobSolveTab(host);
+    if (!isMobile()) phEditor.ta.focus();
   }
 
   async function open(opts = {}) {
@@ -1009,6 +1051,7 @@ const PRACTICE = (() => {
 
   function close() {
     destroyPhMap();
+    mobSideOpen = false;
     if ($('#practiceModal')) $('#practiceModal').hidden = true;
     phEditor = null;
     if (typeof lastEd !== 'undefined' && typeof editors !== 'undefined' && editors.query) lastEd = editors.query;

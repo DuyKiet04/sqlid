@@ -183,7 +183,7 @@
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;overflow:hidden}
+html,body{height:100%;height:100dvh;margin:0;overflow:hidden}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:13.5px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 body.drag{user-select:none;cursor:grabbing}
 body.drag-row{user-select:none;cursor:row-resize}
@@ -796,7 +796,8 @@ body.eco-mode .fx-canvas{display:none!important}
 .lr-foot{display:flex;justify-content:space-between;gap:10px;padding-top:6px}
 .lr-banner{background:color-mix(in srgb,var(--accent) 13%,var(--soft));border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:8px;padding:9px 10px;margin:4px 0 10px;display:flex;flex-direction:column;gap:7px}
 .lr-banner b{font-size:12.5px}.lr-banner p{margin:0;font-size:11.5px;color:var(--mute);line-height:1.4}
-@media(max-width:860px){.lr-split{flex-direction:column}.lr-side{width:auto;max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.fs-brand span{display:none}.fs-center{max-width:none}}
+/* Mobile-only elements hidden on desktop */
+.mob-nav,.mob-backdrop,.mob-edseg,.mob-stabs,.ph-mobtabs{display:none}
 
 /* CTE Debugger gutter + DE Workbench Panels */
 .ed .gut .gut-cte{position:relative;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-right:3px;padding:0;border:0;border-radius:3px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent);font:700 8px/1 var(--sans);cursor:pointer;vertical-align:1px}
@@ -1011,7 +1012,7 @@ body.dropping::after{content:"Thả file (.sql, .csv, .xlsx, .parquet, .json, .g
 .ph-sub{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:6px;background:var(--soft);font-size:12px}
 .ph-sub.ok b{color:var(--ok)}.ph-sub.bad b{color:var(--bad)}
 .ph-sub em{font-style:normal;color:var(--mute);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:960px){.ph-road,.ph-solve{flex-direction:column}.ph-side,.ph-left{width:auto;max-height:42%;border-right:0;border-bottom:1px solid var(--line)}.ph-right{min-width:0}.ph-lvinfo > .ph-realtip{flex-direction:column}.ph-prog{display:none}}
+/* (Mobile rules consolidated at bottom of style.css) */
 
 #toasts{position:fixed;right:16px;bottom:34px;display:flex;flex-direction:column;gap:6px;z-index:110;align-items:flex-end;pointer-events:none}
 .toast{background:var(--card);color:var(--text);border:1px solid var(--line);border-left:3px solid var(--accent);padding:7px 14px;border-radius:6px;font-size:12.5px;box-shadow:var(--sh);animation:in .18s ease;max-width:80vw}
@@ -1019,7 +1020,6 @@ body.dropping::after{content:"Thả file (.sql, .csv, .xlsx, .parquet, .json, .g
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 
 @media(max-width:1050px){.cmdbar kbd,.brand h1{display:none}}
-@media(max-width:900px){.actbar,#side,#sres{display:none}.top2{flex-direction:column}#leftPane{width:auto;height:50%}#vres{display:none}.cmdbar{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* ========= W3Schools-style Textbook (PostgreSQL & PostGIS) ========= */
@@ -1193,3 +1193,229 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
 .ws-hero{border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,#04AA6D 8%,var(--card)),var(--card) 55%,color-mix(in srgb,var(--accent) 6%,var(--card)))}
 .toast{border-radius:8px;padding:9px 15px;font-weight:500;box-shadow:var(--sh)}
 .statusbar{height:26px;background:var(--sb-bg);border-top:1px solid var(--bar-line)}
+
+/* ========= Mobile Responsive Design (<= 900px / <= 640px, Zero backdrop-filter) ========= */
+@media(max-width:900px){
+  /* Header — compact single bar on phones */
+  .top{height:48px;padding:0 8px;gap:6px;flex-wrap:nowrap}
+  .brand{padding-right:0;flex:none}
+  .brand h1,.cmdbar,.layouts,#btnPractice,#btnLearn,#btnEx,#btnFx,#btnKeys,#pRen,#pDel,#engBadge{display:none!important}
+  .proj{flex:1;min-width:0;max-width:none;padding:1px 3px}
+  .proj select{flex:1;min-width:0;max-width:none;font-size:13px;padding:4px 4px}
+  .hright{flex:none;gap:3px}
+  #btnDataMenu{padding:5px 9px;font-size:12px;white-space:nowrap}
+  #btnTheme{padding:6px}
+
+  /* Main layout & bottom navigation bar */
+  .main{position:relative;flex:1;min-height:0;padding-bottom:calc(56px + env(safe-area-inset-bottom))}
+  .actbar,#sres,#vres,#hres,#vres2,#vres3,#mapSlotT,#mapSlotB,.statusbar,.tool .hint{display:none!important}
+
+  .mob-nav{
+    display:grid;grid-template-columns:repeat(5,1fr);
+    position:fixed;left:0;right:0;bottom:0;
+    height:calc(56px + env(safe-area-inset-bottom));
+    padding:4px 4px env(safe-area-inset-bottom);
+    background:var(--bar);border-top:1px solid var(--bar-line);
+    z-index:30;box-shadow:0 -4px 16px rgba(0,0,0,.22)
+  }
+  .mob-nav button{
+    flex-direction:column;justify-content:center;align-items:center;gap:2px;
+    border:0;border-radius:8px;background:transparent;color:var(--mute);
+    padding:4px 2px;font-size:10.5px;font-weight:600;line-height:1.1;min-width:0
+  }
+  .mob-nav button .ic{width:19px;height:19px}
+  .mob-nav button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .mob-nav button:hover:not(:disabled){background:transparent;border-color:transparent}
+  .mob-nav button.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+
+  /* Backdrop & slide-over Sidebar drawer (SQL Studio) */
+  .mob-backdrop{display:block;position:fixed;inset:0;background:rgba(4,8,16,.58);z-index:36}
+  .lr-split .mob-backdrop,.ph-road .mob-backdrop{position:absolute;inset:0;z-index:36}
+  #side{
+    display:flex!important;position:fixed;
+    top:48px;bottom:calc(56px + env(safe-area-inset-bottom));left:0;
+    width:min(320px,86vw)!important;max-width:86vw;z-index:38;
+    border-right:1px solid var(--line);box-shadow:8px 0 28px rgba(0,0,0,.45);
+    transform:translateX(-105%);transition:transform .2s ease;pointer-events:none
+  }
+  #side.min{width:min(320px,86vw)!important}
+  body.mob-side-open #side{transform:translateX(0);pointer-events:auto}
+  .mob-stabs{display:flex;gap:3px;padding:6px 8px;background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+  .mob-stabs button{flex:1;justify-content:center;padding:5px 7px;font-size:11.5px;font-weight:600;border-radius:6px;white-space:nowrap;background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+  .mob-stabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+
+  /* Full-height single-pane switcher inside SQL Studio */
+  .work{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+  .mob-edseg{display:flex;gap:5px;padding:6px 8px;background:var(--bar);border-bottom:1px solid var(--line);flex:none}
+  .mob-edseg button{flex:1;justify-content:center;padding:6px 8px;font-size:12px;font-weight:600;border-radius:6px;background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+  .mob-edseg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  body.mob-res .mob-edseg{display:none}
+  .top2{flex:1;min-height:0;flex-direction:column}
+  #leftPane,#rightPane{width:auto!important;min-width:0;min-height:0}
+  body.mob-sql #leftPane,body.mob-sql #bottom{display:none!important}
+  body.mob-sql #rightPane{display:flex!important;flex:1;height:auto!important}
+  body.mob-script #rightPane,body.mob-script #bottom{display:none!important}
+  body.mob-script #leftPane{display:flex!important;flex:1;height:auto!important}
+  body.mob-res .top2{display:none!important}
+  body.mob-res #bottom{display:flex!important;flex:1;height:auto!important;max-height:none!important;border-top:0}
+  body.mob-res #bottom.min .bcols{display:flex!important}
+  body.mob-res #bMax,body.mob-res #bToggle{display:none!important}
+
+  /* Horizontal touch-scrollable toolbars & tabs */
+  .tool{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 8px;gap:5px}
+  .tool button{flex:none;white-space:nowrap;min-height:32px;padding:5px 10px}
+  .tabs{height:40px;-webkit-overflow-scrolling:touch}
+  .tabs button{padding:0 12px;min-height:38px;flex:none}
+  .gtool{flex-wrap:wrap;gap:6px;padding:6px 8px}
+  .gfilter{flex:1;min-width:130px;width:auto}
+  .gwrap,.ph-tblwrap,.ws-tblwrap,.ph-ptblwrap,.vbody{overflow:auto;-webkit-overflow-scrolling:touch}
+  .pager{flex-wrap:wrap;gap:6px;padding:6px 8px}
+  .edfind{right:8px;width:calc(100% - 16px)}
+
+  /* Shared full-screen header (Giáo trình & Lộ trình) */
+  .modal.app-full{inset:0!important;width:100%!important;height:100%!important;padding:0!important}
+  .modal.app-full .mbox.lr-box,.modal.app-full .ph-shell{
+    width:100%!important;height:100%!important;
+    max-width:none!important;max-height:none!important;
+    margin:0!important;padding:0!important;
+    border:0!important;border-radius:0!important;box-shadow:none!important
+  }
+  .fs-head{height:auto;flex-wrap:wrap;padding:7px 10px;gap:7px;align-items:center}
+  .fs-left{flex:1 1 auto;gap:5px;min-width:0;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .fs-right{flex:none;gap:4px;margin-left:auto}
+  .fs-brand span{display:none}
+  .fs-nav button{padding:5px 8px;font-size:12px}
+  .fs-center{order:3;flex:1 1 100%;max-width:none;min-width:0;gap:6px}
+  .fs-center input,.fs-center select{height:35px;font-size:13.5px}
+
+  /* Giáo trình W3Schools (#learnModal) — clean 2-row header + full edge-to-edge reading view */
+  .lr-top{gap:6px 8px;padding:7px 10px 8px}
+  .lr-top .fs-left{overflow:visible;flex:1 1 auto}
+  .lr-top .fs-brand{display:none}
+  .lr-top .fs-nav{flex:1;justify-content:center;padding:2px}
+  .lr-top .fs-nav button{flex:1;justify-content:center;padding:5px 6px;font-size:11.5px}
+  .lr-top #lrSampleTop{width:32px;height:32px;padding:0;justify-content:center;border-radius:7px}
+  .lr-top #lrSampleTop .lr-smp-txt{display:none}
+  .lr-top #lrClose{width:32px;height:32px;padding:0;justify-content:center}
+  .lr-top #lrLvl{max-width:118px;padding:0 6px;flex:none}
+  .lr-split{position:relative;flex-direction:row}
+  .lr-side{
+    position:absolute;top:0;bottom:0;left:0;
+    width:min(310px,86vw)!important;max-height:none;z-index:38;
+    border-right:1px solid var(--line);border-bottom:0;
+    box-shadow:8px 0 28px rgba(0,0,0,.45);
+    transform:translateX(-105%);transition:transform .2s ease
+  }
+  .lr-side.min{width:min(310px,86vw)!important}
+  .lr-side.mob-open{transform:translateX(0)}
+  .lr-body{padding:14px 14px 36px}
+  .ws-article{font-size:14.5px;line-height:1.65;max-width:none}
+  .ws-bread{font-size:11.5px;margin-bottom:4px}
+  .ws-titlebar{gap:8px;margin-bottom:6px;flex-wrap:nowrap;align-items:flex-start}
+  .ws-article h1{font-size:21px;line-height:1.25;flex:1;min-width:0}
+  .ws-article h2{font-size:17.5px;margin:20px 0 8px;padding-top:10px}
+  .ws-intro{font-size:14.5px;line-height:1.62;margin:8px 0 12px}
+  .ws-hero{padding:16px 14px;border-radius:10px}
+  .ws-ovstats{grid-template-columns:repeat(2,1fr)}
+  .ws-cgrid{grid-template-columns:1fr}
+  .ws-cta-row{flex-direction:column;align-items:stretch}
+  .ws-cta-row button{justify-content:center}
+  .ws-exhead{flex-direction:column;gap:6px}
+  .ws-exacts{width:100%;justify-content:flex-start}
+  .ws-lab-head{flex-direction:column;gap:6px;padding:10px 12px}
+  .ws-lab-bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .ws-lab-bar button{flex:none;white-space:nowrap}
+  .ws-lab-ed{height:240px;min-height:200px;max-height:380px}
+  .ws-lab-out{padding:8px 10px}
+  .ws-qrow{flex-direction:column;align-items:stretch}
+  .ws-qrow input{max-width:none}
+  .ws-roadcta{flex-direction:column;align-items:stretch}
+  .ws-pager{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px;padding:4px 0}
+  .ws-pager > .ws-btn-green{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;padding:8px 10px;font-size:12.5px}
+  .ws-pager-mid{order:3;flex:0 0 100%;display:flex}
+  .ws-pager-mid .ws-donebtn{width:100%;justify-content:center;padding:7px 12px;font-size:12.5px;border-radius:8px}
+  .ws-tbl th,.ws-tbl td{padding:7px 8px;font-size:12.5px}
+  .lr-inl{font-size:11.5px;padding:1px 4px}
+  .lr-code{font-size:12px;padding:9px 11px}
+
+  /* Lộ trình luyện tập (#practiceModal) — Roadmap */
+  .ph-prog{display:none!important}
+  .ph-trkseg button{padding:3px 7px;font-size:11px}
+  #phSeedBtn{padding:4px 8px;font-size:11.5px;max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ph-road{position:relative;flex-direction:row}
+  .ph-side{
+    position:absolute;top:0;bottom:0;left:0;
+    width:min(310px,86vw)!important;max-height:none;z-index:38;
+    border-right:1px solid var(--line);border-bottom:0;
+    box-shadow:8px 0 28px rgba(0,0,0,.45);
+    transform:translateX(-105%);transition:transform .2s ease
+  }
+  .ph-side.min{width:min(310px,86vw)!important}
+  .ph-side.mob-open{transform:translateX(0)}
+  .ph-lvmain{padding:12px 10px 28px}
+  .ph-lvhead{flex-direction:column;padding:12px 13px;gap:10px}
+  .ph-lvhead h2{font-size:17px}
+  .ph-lvacts{justify-content:flex-start}
+  .ph-lvinfo{grid-template-columns:1fr}
+  .ph-lvinfo > .ph-realtip{flex-direction:column}
+  .ph-fbar{align-items:stretch}
+  .ph-pills{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;padding-bottom:2px}
+  .ph-pills button{flex:none;white-space:nowrap}
+  .ph-fright{justify-content:space-between;width:100%}
+
+  /* Lộ trình luyện tập (#practiceModal) — Solve view */
+  .ph-top .ph-brand{flex:1 1 100%;flex-wrap:wrap;gap:5px;overflow:visible}
+  .ph-top .ph-brand .fs-brand{display:none}
+  .ph-top .ph-ptitle{white-space:normal;line-height:1.25;font-size:13px;flex:1 1 160px}
+  .ph-top .ph-topacts{order:3;flex:1 1 100%;justify-content:flex-start;overflow-x:auto;padding-bottom:2px;gap:5px}
+  .ph-top .ph-topacts button{flex:none;white-space:nowrap}
+  .ph-top .ph-topacts #phCloseBtn{margin-left:auto}
+
+  .ph-mobtabs{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+    padding:6px 8px;background:var(--bar);border-bottom:1px solid var(--line);flex:none
+  }
+  .ph-mobtabs button{
+    justify-content:center;font-size:12.5px;font-weight:600;padding:7px 4px;
+    border-radius:7px;border:1px solid var(--line);background:var(--soft);color:var(--mute)
+  }
+  .ph-mobtabs button.on{background:linear-gradient(180deg,var(--brand2),var(--brand));border-color:var(--brand);color:#fff}
+
+  .ph-solve{flex-direction:column}
+  .ph-solve .ph-left,.ph-solve .ph-right{width:100%!important;min-width:0!important;max-height:none!important;border-right:0;border-bottom:0}
+  .ph-solve.mob-t-desc .ph-left{display:flex;flex:1;min-height:0}
+  .ph-solve.mob-t-desc .ph-right{display:none}
+  .ph-solve.mob-t-code .ph-left,.ph-solve.mob-t-code .ph-res{display:none}
+  .ph-solve.mob-t-code .ph-right{display:flex;flex:1;min-height:0}
+  .ph-solve.mob-t-code .ph-edhost{flex:1;min-height:220px}
+  .ph-solve.mob-t-res .ph-left,.ph-solve.mob-t-res .ph-edbar,.ph-solve.mob-t-res .ph-edhost{display:none}
+  .ph-solve.mob-t-res .ph-right{display:flex;flex:1;min-height:0}
+  .ph-solve.mob-t-res .ph-res{flex:1;height:auto!important;min-height:0;border-top:0}
+  .ph-edbar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .ph-edbar button{flex:none;white-space:nowrap}
+  .ph-edbar .hint{display:none}
+  .ph-lbody{padding:12px 12px 24px}
+
+  /* Modals, Popovers, Floating Exercise, Toasts */
+  .mbox:not(.lr-box),.mbox.wide,.mbox.small{width:96vw;max-height:92dvh;padding:14px}
+  .datapop,.themepop,.fxpop{left:8px;right:8px;top:52px;width:auto;max-height:calc(100dvh - 124px);overflow:auto}
+  .colstats{left:10px!important;right:10px;width:auto;max-width:calc(100vw - 20px)}
+  .ex-float{left:6px!important;right:6px!important;top:52px!important;width:auto!important;max-width:none!important;height:min(65dvh,480px)!important}
+  #toasts{left:10px;right:10px;bottom:calc(66px + env(safe-area-inset-bottom));align-items:stretch}
+  .toast{max-width:none;text-align:center}
+}
+
+/* Prevent iOS Safari auto-zoom on focused form inputs without distorting Android/desktop controls or code editor */
+@supports (-webkit-touch-callout: none){
+  @media(max-width:768px){
+    input,select,.qz-ta{font-size:16px!important}
+  }
+}
+
+/* Narrow phones (<= 640px) */
+@media(max-width:640px){
+  .ph-ptbl th:nth-child(5),.ph-ptbl td:nth-child(5),
+  .ph-ptbl th:nth-child(6),.ph-ptbl td:nth-child(6){display:none}
+  .ph-ptbl th,.ph-ptbl td{padding:7px 7px;font-size:12px}
+  .ph-ptbl .mono{font-size:11px}
+}
