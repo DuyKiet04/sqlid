@@ -1333,8 +1333,8 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
   body.kb-open .mob-nav{display:none!important}
   body.kb-open .main{padding-bottom:0!important}
 
-  /* Header — sleek single bar with SQLab avatar */
-  .top{height:50px;padding:0 8px;gap:6px;flex-wrap:nowrap}
+  /* Header — sleek single bar with SQLab avatar (safe-area aware) */
+  .top{height:calc(50px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) 8px 0;gap:6px;flex-wrap:nowrap}
   .brand{padding-right:0;flex:none}
   .brand .logo-img{width:28px;height:28px;border-radius:7px}
   .brand h1,.cmdbar,.layouts,#btnPractice,#btnLearn,#btnEx,#btnFx,#btnKeys,#pRen,#pDel,#engBadge{display:none!important}
@@ -1344,15 +1344,15 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
   #btnDataMenu{height:34px;padding:0 10px;font-size:12.5px;white-space:nowrap;border-radius:9px}
   #btnTheme{width:34px;height:34px;padding:0;justify-content:center;border-radius:9px;background:var(--soft);border:1px solid var(--line);color:var(--text)}
 
-  /* Main layout & floating-feel bottom navigation bar */
-  .main{position:relative;flex:1;min-height:0;padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+  /* Main layout & flush bottom navigation bar (zero blank gap below icons) */
+  .main{position:relative;flex:1;min-height:0;padding-bottom:58px}
   .actbar,#sres,#vres,#hres,#vres2,#vres3,#mapSlotT,#mapSlotB,.statusbar,.tool .hint{display:none!important}
 
   .mob-nav{
     display:grid;grid-template-columns:repeat(5,1fr);
     position:fixed;left:0;right:0;bottom:0;
-    height:calc(58px + env(safe-area-inset-bottom));
-    padding:5px 6px env(safe-area-inset-bottom);
+    height:58px;
+    padding:4px 6px 5px;
     background:var(--bar);border-top:1px solid var(--bar-line);
     z-index:30;box-shadow:0 -4px 18px rgba(0,0,0,.24);gap:2px
   }
@@ -1376,7 +1376,7 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
     width:min(320px,86vw)!important;max-width:86vw;z-index:38;
     border-right:1px solid var(--line);box-shadow:10px 0 32px rgba(0,0,0,.48);
     transform:translateX(-105%);transition:transform .22s cubic-bezier(.22,.61,.36,1);pointer-events:none;
-    padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)
+    padding-top:env(safe-area-inset-top,0px);padding-bottom:0
   }
   #side.min{width:min(320px,86vw)!important}
   body.mob-side-open #side{transform:translateX(0);pointer-events:auto}
@@ -1454,7 +1454,7 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
     margin:0!important;padding:0!important;
     border:0!important;border-radius:0!important;box-shadow:none!important
   }
-  .fs-head{height:auto;flex-wrap:wrap;padding:7px 10px;gap:7px;align-items:center}
+  .fs-head{height:auto;flex-wrap:wrap;padding:calc(7px + env(safe-area-inset-top,0px)) 10px 7px;gap:7px;align-items:center}
   .fs-left{flex:1 1 auto;gap:5px;min-width:0;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .fs-right{flex:none;gap:4px;margin-left:auto}
   .fs-brand span{display:none}
@@ -1463,7 +1463,7 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
   .fs-center input,.fs-center select{height:38px;border-radius:9px}
 
   /* Giáo trình W3Schools (#learnModal) — clean 2-row header + full-bleed article */
-  .lr-top{gap:6px 8px;padding:7px 10px 8px}
+  .lr-top{gap:6px 8px;padding:calc(7px + env(safe-area-inset-top,0px)) 10px 8px}
   .lr-top .fs-left{overflow:visible;flex:1 1 auto}
   .lr-top .fs-brand{display:none}
   .lr-top .fs-nav{flex:1;justify-content:center;padding:2px}
@@ -1588,18 +1588,18 @@ button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));box
   .themepop:not(.fxpop){
     top:auto;left:0;right:0;bottom:0;width:100%;max-height:72dvh;
     border-radius:18px 18px 0 0;border-bottom:0;
-    padding:14px 14px calc(18px + env(safe-area-inset-bottom));
+    padding:14px 14px 18px;
     box-shadow:0 -12px 36px rgba(0,0,0,.55)
   }
   .themepop:not(.fxpop) .sw button{min-height:42px;border-radius:10px;font-size:12.5px}
 
   /* Modals, Popovers, Floating Exercise, Toasts */
   .mbox:not(.lr-box),.mbox.wide,.mbox.small{width:96vw;max-height:92dvh;padding:14px;border-radius:14px}
-  .datapop,.fxpop{left:8px;right:8px;top:54px;width:auto;max-height:calc(100dvh - 124px);overflow:auto;border-radius:14px}
+  .datapop,.fxpop{left:8px;right:8px;top:calc(54px + env(safe-area-inset-top,0px));width:auto;max-height:calc(100dvh - 124px);overflow:auto;border-radius:14px}
   .datapop button{min-height:40px;font-size:13.5px}
   .colstats{left:10px!important;right:10px;width:auto;max-width:calc(100vw - 20px)}
-  .ex-float{left:6px!important;right:6px!important;top:54px!important;width:auto!important;max-width:none!important;height:min(65dvh,480px)!important}
-  #toasts{left:10px;right:10px;bottom:calc(68px + env(safe-area-inset-bottom));align-items:stretch}
+  .ex-float{left:6px!important;right:6px!important;top:calc(54px + env(safe-area-inset-top,0px))!important;width:auto!important;max-width:none!important;height:min(65dvh,480px)!important}
+  #toasts{left:10px;right:10px;bottom:66px;align-items:stretch}
   body.kb-open #toasts{bottom:10px}
   .toast{max-width:none;text-align:center;border-radius:10px}
 

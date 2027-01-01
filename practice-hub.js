@@ -92,7 +92,7 @@ const PRACTICE = (() => {
     if (loadedChunks.has(ck)) return loadedChunks.get(ck);
     const p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src + '?v=17';
+      s.src = src + '?v=18';
       s.onload = () => res(window.PRACTICE_CHUNKS[ck] || null);
       s.onerror = () => { loadedChunks.delete(ck); rej(new Error('Không tải được ' + src)); };
       document.head.appendChild(s);
